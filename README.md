@@ -1,0 +1,102 @@
+﻿# Mutabik
+
+Mutabik is a multi-tenant, cloud-based business management platform for small and medium-sized businesses.
+
+The project is focused on building a production-oriented ERP core with real backend concerns such as tenant isolation, permission-based authorization, inventory consistency, database transactions, automated tests, Docker-based local development, CI/CD, and AWS deployment.
+
+## Product Scope
+
+Mutabik V1 focuses on operational workflows around:
+
+- Organizations and memberships
+- Authentication and authorization
+- Products and catalog data
+- Warehouses
+- Inventory balances and movements
+- Stock reservations
+- Purchase orders and goods receipts
+- Sales orders and shipments
+- Basic audit logging
+- Basic dashboard and reports
+
+The goal is not to build a broad demo CRUD app. The goal is to build a smaller but solid ERP core that models real business rules.
+
+## Out of Scope for V1
+
+The following areas are intentionally excluded from V1:
+
+- Official Turkey e-Fatura / e-Arsiv integration
+- Full accounting
+- Payroll
+- Bank integrations
+- Payment collection
+- Manufacturing / MRP
+- Microservices
+- Kubernetes
+- Kafka
+- Elasticsearch
+
+These may be reconsidered only after the V1 production core is stable.
+
+## Tech Stack
+
+Planned stack:
+
+- Frontend: Next.js, TypeScript, Tailwind CSS, shadcn/ui
+- Backend: Node.js, TypeScript, NestJS, Prisma, REST API, Swagger / OpenAPI
+- Data: PostgreSQL, Redis when needed
+- Infrastructure: Docker, Docker Compose, GitHub Actions
+- Production target: AWS ECS/Fargate, RDS PostgreSQL, CloudWatch, Route 53, HTTPS/TLS
+
+## Architecture
+
+Mutabik starts as a modular monolith.
+
+This means:
+
+- One backend application
+- One deployment unit
+- One database
+- Clear internal module boundaries
+- No microservices in V1
+
+Initial tenant model:
+
+- Shared PostgreSQL database
+- Shared schema
+- Tenant-owned rows scoped by `organizationId`
+
+Tenant isolation is a security requirement. Cross-organization access must be treated as a bug.
+
+## Documentation
+
+Current planning documents:
+
+- [Project Blueprint](docs/PROJECT_BLUEPRINT.md)
+- [Domain Glossary](docs/DOMAIN_GLOSSARY.md)
+- [Initial ERD](docs/INITIAL_ERD.md)
+- [API Modules](docs/API_MODULES.md)
+
+## Development Philosophy
+
+This is a learning-focused but production-oriented project.
+
+Development rules:
+
+- Build in small milestones.
+- Explain new backend and architecture concepts before implementation.
+- Avoid unnecessary abstractions and technologies.
+- Keep business logic out of controllers.
+- Think at the PostgreSQL level for constraints, indexes, and transactions.
+- Add tests for important business rules.
+- Keep documentation updated as decisions evolve.
+
+## Current Status
+
+The project is currently in Milestone 0: planning and architecture blueprint.
+
+Implementation has not started yet.
+
+Next planned step:
+
+- Start Milestone 1 with project foundation setup.
