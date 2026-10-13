@@ -1,0 +1,593 @@
+﻿# Mutabik API Modules
+
+This document defines the initial NestJS module boundaries for Mutabik.
+
+It is intentionally written before implementation so the project has clear ownership rules from the beginning.
+
+## 1. NestJS Module Concept
+
+In NestJS, a module is a class marked with `@Module()`.
+
+A module groups related backend pieces together:
+
+- Controllers
+- Services
+- Providers
+- Imports
+- Exports
+
+Conceptually:
+
+```text
+Controller -> receives HTTP request
+Service    -> contains use-case/business logic
+Provider   -> injectable dependency used by services
+Module     -> groups related controllers/providers and controls visibility
+```
+
+Example:
+
+```text
+ProductsController
+  -> ProductsService
+      -> PrismaService
+```
+
+The controller should not contain business logic. It should validate/receive the request, call the service, and return a response.
+
+## 2. Modular Monolith Rule
+
+Mutabik starts as a modular monolith.
+
+This means:
+
+- One backend application
+- One deployment unit
+- One database
+- Multiple clearly separated domain modules
+
+We are not building microservices in V1.
+
+The benefit is that we keep deployment and operations simple while still keeping the code organized by business capability.
+
+## 3. Module Ownership Rules
+
+Each module should own its own business concepts.
+
+Important rules:
+
+- Controllers should be thin.
+- Business logic should live in services or domain-focused helpers.
+- One module should not directly modify another module's internal data in an uncontrolled way.
+- Cross-module behavior should go through explicit service/use-case methods.
+- Inventory changes must go through the Inventory module.
+
+Example rule:
+
+```text
+Sales module can request a stock reservation.
+Inventory module performs the reservation and updates stock balances.
+```
+
+This prevents stock rules from being duplicated across sales, purchasing, and returns.
+
+## 4. Proposed Module List
+
+Initial backend modules:
+
+```text
+auth
+organizations
+users
+authorization
+catalog
+warehouses
+inventory
+partners
+purchasing
+sales
+returns
+invoicing
+reports
+audit
+notifications
+```
+
+Shared technical areas:
+
+```text
+common/config
+common/database
+common/errors
+common/decorators
+common/guards
+common/pagination
+common/logging
+```
+
+## 5. Module Responsibilities
+
+### auth
+
+Owns authentication flows.
+
+Responsibilities:
+
+- Register
+- Login
+- Logout
+- Password hashing
+- Access token creation
+- Refresh token flow
+- Password reset, later
+
+Should know about:
+
+- users
+- organizations, during register flow
+- memberships, during register flow
+
+Should not own:
+
+- Business permissions
+- Product data
+- Inventory logic
+
+### organizations
+
+Owns tenant/company data and membership context.
+
+Responsibilities:
+
+- Organization creation
+- Organization profile
+- Membership lookup
+- Active organization validation
+- Organization switching support, later
+
+Should know about:
+
+- users
+- memberships
+
+Should not own:
+
+- Role permission checks
+- Product/inventory business logic
+
+### users
+
+Owns user profile and organization user management.
+
+Responsibilities:
+
+- Current user profile
+- Organization user list
+- Invite user, later
+- Update user status, later
+
+Should not own:
+
+- Login flow
+- Password token logic
+- Inventory or sales behavior
+
+### authorization
+
+Owns roles, permissions, and guards.
+
+Responsibilities:
+
+- Role definitions
+- Permission definitions
+- Role-permission mapping
+- Permission guard
+- Permission decorators
+- Seed default roles/permissions
+
+Important rule:
+
+```text
+Endpoints check permissions, not hardcoded role names.
+```
+
+### catalog
+
+Owns product-related master data.
+
+Responsibilities:
+
+- Products
+- Categories
+- Units
+- SKU uniqueness
+- Product active/inactive status
+
+Should not own:
+
+- Current stock
+- Stock movements
+- Reservations
+
+Important rule:
+
+```text
+Product is master data. Inventory is stock state and history.
+```
+
+### warehouses
+
+Owns warehouse master data.
+
+Responsibilities:
+
+- Warehouse CRUD
+- Warehouse code uniqueness
+- Warehouse active/inactive status
+
+Should not own:
+
+- Stock transfer logic
+- Stock balance updates
+
+Stock transfer belongs to inventory because it changes stock.
+
+### inventory
+
+Owns stock state, stock history, and stock consistency.
+
+Responsibilities:
+
+- Stock balances
+- Inventory movements
+- Stock adjustments
+- Stock transfers
+- Stock reservations
+- Available stock calculation
+- Overselling prevention
+- Transaction-safe stock updates
+
+Important rule:
+
+```text
+Any operation that changes stock must go through inventory.
+```
+
+Used by:
+
+- purchasing
+- sales
+- returns
+
+### partners
+
+Owns customers and suppliers.
+
+Responsibilities:
+
+- Customer management
+- Supplier management
+- Contact information
+- Addresses
+- Partner status
+
+V1 decision:
+
+- Start customers and suppliers in one module because their data shapes are similar.
+- Split later only if the module grows too much.
+
+### purchasing
+
+Owns purchase workflow.
+
+Responsibilities:
+
+- Purchase orders
+- Purchase order items
+- Approval workflow
+- Goods receipts
+- Partial receiving
+- Purchase status transitions
+
+Uses:
+
+- inventory, for goods receipt stock increase
+- partners, for supplier lookup
+- catalog, for product validation
+- warehouses, for receiving warehouse validation
+
+Important rule:
+
+```text
+Goods receipt increases stock through inventory.
+Purchasing does not update stock balances directly.
+```
+
+### sales
+
+Owns sales workflow.
+
+Responsibilities:
+
+- Quotations, later
+- Sales orders
+- Sales order items
+- Approval workflow
+- Stock reservation requests
+- Shipments
+- Sales status transitions
+
+Uses:
+
+- inventory, for reservation and shipment stock changes
+- partners, for customer lookup
+- catalog, for product validation
+- warehouses, for shipping warehouse validation
+
+Important rule:
+
+```text
+Shipment decreases stock through inventory.
+Sales does not update stock balances directly.
+```
+
+### returns
+
+Owns customer and supplier return workflows.
+
+Responsibilities:
+
+- Customer returns
+- Supplier returns
+- Return status transitions
+- Return reason tracking
+
+Uses:
+
+- inventory, when a return changes stock
+- sales, when customer return references a sale
+- purchasing, when supplier return references a purchase
+
+V1 decision:
+
+- Returns can be implemented after purchasing and sales are stable.
+
+### invoicing
+
+Owns internal invoice records.
+
+Responsibilities:
+
+- Sales invoice records
+- Supplier invoice records
+- Invoice status tracking
+
+V1 limitation:
+
+- No official e-Fatura/e-Arsiv integration.
+- No full accounting.
+- No payment collection.
+
+### reports
+
+Owns dashboard and reporting queries.
+
+Responsibilities:
+
+- Dashboard KPIs
+- Revenue summaries
+- Sales reports
+- Purchase reports
+- Inventory valuation reports
+- Low-stock reports
+- Stock movement reports
+
+Important rule:
+
+- Start with direct PostgreSQL/Prisma queries.
+- Add Redis caching only when a real performance need appears.
+
+### audit
+
+Owns critical action history.
+
+Responsibilities:
+
+- Audit log creation
+- Audit log querying
+- Before/after snapshots
+- Request metadata capture, where appropriate
+
+Important actions:
+
+- Product price changed
+- Inventory adjusted
+- Sales order approved
+- Purchase order approved
+- User role changed
+
+### notifications
+
+Owns in-app notifications.
+
+Responsibilities:
+
+- Notification creation
+- Notification list
+- Mark as read
+- Low-stock notification, later
+- Approval required notification, later
+
+V1 limitation:
+
+- In-app notifications only.
+- No email/SMS/push in early V1.
+
+## 6. Common Technical Areas
+
+### common/config
+
+Owns environment variable loading and validation.
+
+### common/database
+
+Owns Prisma integration and database access helpers.
+
+### common/errors
+
+Owns common error types and exception mapping.
+
+### common/decorators
+
+Owns custom decorators such as:
+
+- `@CurrentUser()`
+- `@CurrentOrganization()`
+- `@RequirePermissions()`
+
+### common/guards
+
+Owns reusable request guards such as:
+
+- JWT auth guard
+- Organization context guard
+- Permission guard
+
+### common/pagination
+
+Owns common pagination, sorting, and filtering helpers.
+
+### common/logging
+
+Owns structured logging setup.
+
+## 7. Dependency Direction
+
+Preferred dependency direction:
+
+```text
+HTTP Controllers
+  -> Application Services
+    -> Domain-specific Services
+      -> Database/Prisma
+```
+
+Cross-module dependencies should be intentional.
+
+Allowed examples:
+
+```text
+purchasing -> inventory
+sales -> inventory
+returns -> inventory
+reports -> read from multiple modules/tables
+audit -> called by other modules
+notifications -> called by other modules
+```
+
+Avoid:
+
+```text
+inventory -> sales
+inventory -> purchasing
+catalog -> inventory
+warehouses -> inventory
+```
+
+Reason:
+
+Inventory should expose stock operations. It should not need to know every workflow that can cause stock changes.
+
+## 8. Initial Implementation Order
+
+Recommended module implementation order:
+
+```text
+1. common/config
+2. common/database
+3. auth
+4. organizations
+5. users
+6. authorization
+7. catalog
+8. warehouses
+9. inventory
+10. purchasing
+11. sales
+12. returns
+13. audit
+14. notifications
+15. reports
+```
+
+This order keeps dependencies natural.
+
+For example:
+
+- Catalog and warehouses must exist before inventory.
+- Inventory must exist before purchasing and sales workflows become meaningful.
+- Audit becomes more valuable once critical workflows exist.
+
+## 9. Testing Focus by Module
+
+### auth
+
+- Invalid credentials
+- Password hashing
+- Token generation
+- Refresh token behavior, when added
+
+### organizations
+
+- User cannot access organization without membership
+- Active organization must exist
+- Tenant context is required for tenant-scoped endpoints
+
+### authorization
+
+- Missing permission returns forbidden
+- Correct permission allows access
+- Role permissions are evaluated through membership
+
+### catalog
+
+- Duplicate SKU inside same organization is rejected
+- Same SKU across different organizations is allowed
+- Product queries are tenant-scoped
+
+### inventory
+
+- Insufficient stock is rejected
+- Reservation cannot exceed available stock
+- Shipment updates on hand and reserved correctly
+- Transfer updates both warehouses consistently
+- Transaction rollback preserves stock consistency
+
+### purchasing
+
+- Goods receipt increases stock
+- Partial receiving updates status correctly
+- Receiving more than ordered is rejected
+- Invalid state transitions are rejected
+
+### sales
+
+- Reservation reduces available stock
+- Shipment decreases on hand stock
+- Overselling is prevented
+- Concurrent sales cannot oversell stock
+
+## 10. Learning Notes
+
+When implementing each module, follow this rhythm:
+
+```text
+1. Explain the concept
+2. Explain why we need it in Mutabik
+3. Mention simpler and more advanced alternatives
+4. Implement the smallest useful slice
+5. Add focused tests for important behavior
+6. Commit the change
+```
+
+This project is not about generating a large codebase quickly. It is about learning how production-oriented backend systems are designed and built step by step.
