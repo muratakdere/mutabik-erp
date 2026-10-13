@@ -1,0 +1,16 @@
+{
+  "name": "mutabik-erp",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0 <25"
+  },
+  "scripts": {
+    "dev:api": "npm run start:dev -w @mutabik/api",
+    "build:api": "npm run build -w @mutabik/api",
+    "test:api": "npm run test -w @mutabik/api"
+  }
+}

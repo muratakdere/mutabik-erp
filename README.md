@@ -1,4 +1,4 @@
-﻿# Mutabik
+# Mutabik
 
 Mutabik is a multi-tenant, cloud-based business management platform for small and medium-sized businesses.
 
@@ -68,6 +68,55 @@ Initial tenant model:
 
 Tenant isolation is a security requirement. Cross-organization access must be treated as a bug.
 
+## Repository Structure
+
+```text
+apps/
+  api/      NestJS backend API
+docs/       Planning and architecture documents
+```
+
+## Local Development
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Run the API in development mode:
+
+```bash
+npm run dev:api
+```
+
+Build the API:
+
+```bash
+npm run build:api
+```
+
+Run API tests:
+
+```bash
+npm run test:api
+```
+
+Health check endpoint:
+
+```text
+GET http://localhost:3000/api/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "service": "mutabik-api"
+}
+```
+
 ## Documentation
 
 Current planning documents:
@@ -93,10 +142,15 @@ Development rules:
 
 ## Current Status
 
-The project is currently in Milestone 0: planning and architecture blueprint.
+The project is currently in Milestone 1: project foundation.
 
-Implementation has not started yet.
+Implemented so far:
+
+- npm workspace structure
+- Minimal NestJS API application
+- Health module
+- Unit test for health service
 
 Next planned step:
 
-- Start Milestone 1 with project foundation setup.
+- Add Docker Compose with PostgreSQL and Redis.
