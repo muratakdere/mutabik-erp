@@ -102,6 +102,30 @@ Run API tests:
 npm run test:api
 ```
 
+Create a local environment file:
+
+```bash
+cp .env.example .env
+```
+
+Start local infrastructure:
+
+```bash
+docker compose up -d
+```
+
+Check running services:
+
+```bash
+docker compose ps
+```
+
+Stop local infrastructure:
+
+```bash
+docker compose down
+```
+
 Health check endpoint:
 
 ```text
