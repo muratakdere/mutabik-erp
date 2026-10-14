@@ -173,6 +173,25 @@ Expected response:
 }
 ```
 
+Register endpoint:
+
+```text
+POST http://localhost:3000/api/auth/register
+```
+
+Example body:
+
+```json
+{
+  "email": "founder@mutabik.test",
+  "password": "strong-password",
+  "firstName": "Murat",
+  "lastName": "Akdere",
+  "organizationName": "Mutabik Demo",
+  "organizationSlug": "mutabik-demo"
+}
+```
+
 ## Documentation
 
 Current planning documents:
@@ -198,7 +217,7 @@ Development rules:
 
 ## Current Status
 
-The project is currently in Milestone 1: project foundation.
+The project is currently in Milestone 2: authentication and tenant foundation.
 
 Implemented so far:
 
@@ -208,7 +227,8 @@ Implemented so far:
 - Unit test for health service
 - Docker Compose services for API, PostgreSQL, and Redis
 - Prisma database layer and initial identity schema
+- Initial register endpoint with user, organization, and owner membership creation
 
 Next planned step:
 
-- Build the first authentication and organization registration flow.
+- Add login with access token creation.

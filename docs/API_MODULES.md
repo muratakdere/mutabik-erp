@@ -1,4 +1,4 @@
-﻿# Mutabik API Modules
+# Mutabik API Modules
 
 This document defines the initial NestJS module boundaries for Mutabik.
 
@@ -126,6 +126,11 @@ Should know about:
 - users
 - organizations, during register flow
 - memberships, during register flow
+
+Current first slice:
+
+- `POST /api/auth/register` creates a user, organization, and `OWNER` membership in one database transaction.
+- The response must not include `passwordHash` or raw credential data.
 
 Should not own:
 
