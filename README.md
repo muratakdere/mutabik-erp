@@ -120,6 +120,8 @@ Run local database migrations after PostgreSQL is running:
 npm run prisma:migrate:dev -w @mutabik/api
 ```
 
+If Prisma on the Windows host cannot authenticate against Docker PostgreSQL, run the migration from the Docker network as a temporary local workaround.
+
 Apply committed migrations in deployment environments:
 
 ```bash
