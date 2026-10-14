@@ -102,6 +102,18 @@ Run API tests:
 npm run test:api
 ```
 
+Validate the Prisma schema:
+
+```bash
+npm run prisma:validate -w @mutabik/api
+```
+
+Generate Prisma Client:
+
+```bash
+npm run prisma:generate -w @mutabik/api
+```
+
 Create a local environment file:
 
 ```bash

@@ -1,12 +1,15 @@
-﻿import { Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
+      envFilePath: ['.env', '../../.env'],
       isGlobal: true,
     }),
+    PrismaModule,
     HealthModule,
   ],
 })
