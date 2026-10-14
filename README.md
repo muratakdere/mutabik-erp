@@ -114,6 +114,18 @@ Generate Prisma Client:
 npm run prisma:generate -w @mutabik/api
 ```
 
+Run local database migrations after PostgreSQL is running:
+
+```bash
+npm run prisma:migrate:dev -w @mutabik/api
+```
+
+Apply committed migrations in deployment environments:
+
+```bash
+npm run prisma:migrate:deploy -w @mutabik/api
+```
+
 Create a local environment file:
 
 ```bash

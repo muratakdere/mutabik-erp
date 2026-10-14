@@ -9,7 +9,9 @@
     "test": "jest --passWithNoTests",
     "prisma:generate": "dotenv -e ../../.env -- prisma generate --schema prisma/schema.prisma",
     "prisma:validate": "dotenv -e ../../.env -- prisma validate --schema prisma/schema.prisma",
-    "prisma:format": "prisma format --schema prisma/schema.prisma"
+    "prisma:format": "prisma format --schema prisma/schema.prisma",
+    "prisma:migrate:dev": "dotenv -e ../../.env -- prisma migrate dev --schema prisma/schema.prisma",
+    "prisma:migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy --schema prisma/schema.prisma"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
