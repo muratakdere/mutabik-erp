@@ -140,6 +140,12 @@ Start local infrastructure:
 docker compose up -d
 ```
 
+Start the API with the local infrastructure:
+
+```bash
+docker compose up -d --build api
+```
+
 Check running services:
 
 ```bash
@@ -200,7 +206,9 @@ Implemented so far:
 - Minimal NestJS API application
 - Health module
 - Unit test for health service
+- Docker Compose services for API, PostgreSQL, and Redis
+- Prisma database layer and initial identity schema
 
 Next planned step:
 
-- Add Docker Compose with PostgreSQL and Redis.
+- Build the first authentication and organization registration flow.
