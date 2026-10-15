@@ -131,6 +131,8 @@ Current first slice:
 
 - `POST /api/auth/register` creates a user, organization, and `OWNER` membership in one database transaction.
 - The response must not include `passwordHash` or raw credential data.
+- Login verifies the password, requires an active user, and returns active organization memberships.
+- Login returns a short-lived access token containing the user id as `sub`; organization context is selected separately.
 
 Should not own:
 

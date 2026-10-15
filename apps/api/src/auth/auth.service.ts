@@ -1,15 +1,23 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Prisma, RoleKey } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { PasswordService } from './password.service';
+import { LoginResponse } from './types/login-response.type';
 import { RegisterResponse } from './types/register-response.type';
+import { TokenService } from './token.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwordService: PasswordService,
+    private readonly tokenService: TokenService,
   ) {}
 
   async register(dto: RegisterDto): Promise<RegisterResponse> {
@@ -66,6 +74,53 @@ export class AuthService {
 
       throw error;
     }
+  }
+
+  async login(dto: LoginDto): Promise<LoginResponse> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      include: {
+        memberships: {
+          where: {
+            status: 'ACTIVE',
+            organization: { status: 'ACTIVE' },
+          },
+          include: { organization: true },
+        },
+      },
+    });
+
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Invalid email or password.');
+    }
+
+    const passwordMatches = await this.passwordService.verify(
+      dto.password,
+      user.passwordHash,
+    );
+
+    if (!passwordMatches) {
+      throw new UnauthorizedException('Invalid email or password.');
+    }
+
+    const accessToken = this.tokenService.createAccessToken(user.id);
+
+    return {
+      accessToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+      memberships: user.memberships.map((membership) => ({
+        id: membership.id,
+        organizationId: membership.organizationId,
+        organizationName: membership.organization.name,
+        organizationSlug: membership.organization.slug,
+        role: membership.role,
+      })),
+    };
   }
 
   private isUniqueConstraintError(

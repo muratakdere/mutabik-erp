@@ -191,6 +191,20 @@ Example body:
   "organizationSlug": "mutabik-demo"
 }
 ```
+Login endpoint:
+
+```text
+POST http://localhost:3000/api/auth/login
+```
+
+Example body:
+
+```json
+{
+  "email": "founder@mutabik.test",
+  "password": "strong-password"
+}
+```
 
 ## Documentation
 
@@ -228,7 +242,8 @@ Implemented so far:
 - Docker Compose services for API, PostgreSQL, and Redis
 - Prisma database layer and initial identity schema
 - Initial register endpoint with user, organization, and owner membership creation
+- Login endpoint with a short-lived JWT access token and active memberships
 
 Next planned step:
 
-- Add login with access token creation.
+- Add refresh token rotation and protected route authentication.

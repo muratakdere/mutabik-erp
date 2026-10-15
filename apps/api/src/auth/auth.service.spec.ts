@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { Prisma, RoleKey } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AuthService } from './auth.service';
@@ -47,7 +47,7 @@ describe('AuthService', () => {
       hash: jest.fn().mockResolvedValue('hashed-password'),
     } as unknown as PasswordService;
 
-    const service = new AuthService(prisma, passwordService);
+    const service = new AuthService(prisma, passwordService, { createAccessToken: jest.fn() } as never);
 
     const result = await service.register(registerDto);
 
@@ -93,6 +93,58 @@ describe('AuthService', () => {
     });
   });
 
+  it('returns an access token and active memberships after a successful login', async () => {
+    const user = {
+      id: 'user_1',
+      email: registerDto.email,
+      passwordHash: 'stored-hash',
+      firstName: registerDto.firstName,
+      lastName: registerDto.lastName,
+      status: 'ACTIVE',
+      memberships: [
+        {
+          id: 'membership_1',
+          organizationId: 'org_1',
+          role: RoleKey.OWNER,
+          organization: { name: 'Mutabik Demo', slug: 'mutabik-demo' },
+        },
+      ],
+    };
+    const tokenService = { createAccessToken: jest.fn().mockReturnValue('access-token') };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(user) },
+    };
+    const passwordService = { verify: jest.fn().mockResolvedValue(true) };
+    const service = new AuthService(
+      prisma as never,
+      passwordService as never,
+      tokenService as never,
+    );
+
+    const result = await service.login({
+      email: registerDto.email,
+      password: registerDto.password,
+    });
+
+    expect(tokenService.createAccessToken).toHaveBeenCalledWith('user_1');
+    expect(result.accessToken).toBe('access-token');
+    expect(result.memberships[0].organizationSlug).toBe('mutabik-demo');
+  });
+
+  it('rejects invalid credentials with a generic unauthorized error', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      { createAccessToken: jest.fn() } as never,
+    );
+
+    await expect(
+      service.login({ email: registerDto.email, password: registerDto.password }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
   it('maps unique constraint errors to conflict responses', async () => {
     const uniqueError = new Prisma.PrismaClientKnownRequestError(
       'Unique constraint failed',
@@ -111,7 +163,7 @@ describe('AuthService', () => {
       hash: jest.fn().mockResolvedValue('hashed-password'),
     } as unknown as PasswordService;
 
-    const service = new AuthService(prisma, passwordService);
+    const service = new AuthService(prisma, passwordService, { createAccessToken: jest.fn() } as never);
 
     await expect(service.register(registerDto)).rejects.toBeInstanceOf(
       ConflictException,
