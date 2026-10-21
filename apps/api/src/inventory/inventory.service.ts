@@ -6,6 +6,14 @@ import {
 import { InventoryMovementType, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
+import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
+import { ListInventoryMovementsQueryDto } from './dto/list-inventory-movements-query.dto';
+import {
+  InventoryBalanceListResponse,
+  InventoryMovementListResponse,
+} from './types/inventory-list-response.type';
+import { InventoryBalanceResponse } from './types/inventory-balance-response.type';
+import { InventoryMovementResponse } from './types/inventory-movement-response.type';
 import { StockAdjustmentResponse } from './types/stock-adjustment-response.type';
 
 type LockedBalanceRow = {
@@ -13,6 +21,13 @@ type LockedBalanceRow = {
   onHand: Prisma.Decimal;
   reserved: Prisma.Decimal;
 };
+
+type InventoryBalanceWithRelations = Prisma.InventoryBalanceGetPayload<{
+  include: {
+    product: { select: { id: true; sku: true; name: true } };
+    warehouse: { select: { id: true; code: true; name: true } };
+  };
+}>;
 
 @Injectable()
 export class InventoryService {
@@ -108,5 +123,107 @@ export class InventoryService {
           .toString(),
       };
     });
+  }
+
+  async listBalances(
+    organizationId: string,
+    query: ListInventoryBalancesQueryDto,
+  ): Promise<InventoryBalanceListResponse> {
+    const where: Prisma.InventoryBalanceWhereInput = {
+      organizationId,
+      ...(query.productId ? { productId: query.productId } : {}),
+      ...(query.warehouseId ? { warehouseId: query.warehouseId } : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+
+    const [balances, total] = await Promise.all([
+      this.prisma.inventoryBalance.findMany({
+        where,
+        include: {
+          product: { select: { id: true, sku: true, name: true } },
+          warehouse: { select: { id: true, code: true, name: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.inventoryBalance.count({ where }),
+    ]);
+
+    return {
+      data: balances.map((balance) => this.toBalanceResponse(balance)),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async listMovements(
+    organizationId: string,
+    query: ListInventoryMovementsQueryDto,
+  ): Promise<InventoryMovementListResponse> {
+    const where: Prisma.InventoryMovementWhereInput = {
+      organizationId,
+      ...(query.productId ? { productId: query.productId } : {}),
+      ...(query.warehouseId ? { warehouseId: query.warehouseId } : {}),
+      ...(query.type ? { type: query.type } : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+
+    const [movements, total] = await Promise.all([
+      this.prisma.inventoryMovement.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.inventoryMovement.count({ where }),
+    ]);
+
+    return {
+      data: movements.map((movement) => this.toMovementResponse(movement)),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  private toBalanceResponse(
+    balance: InventoryBalanceWithRelations,
+  ): InventoryBalanceResponse {
+    return {
+      id: balance.id,
+      organizationId: balance.organizationId,
+      product: balance.product,
+      warehouse: balance.warehouse,
+      onHand: balance.onHand.toString(),
+      reserved: balance.reserved.toString(),
+      available: balance.onHand.minus(balance.reserved).toString(),
+    };
+  }
+
+  private toMovementResponse(
+    movement: Prisma.InventoryMovementGetPayload<object>,
+  ): InventoryMovementResponse {
+    return {
+      id: movement.id,
+      organizationId: movement.organizationId,
+      productId: movement.productId,
+      warehouseId: movement.warehouseId,
+      type: movement.type,
+      quantity: movement.quantity.toString(),
+      onHandDelta: movement.onHandDelta.toString(),
+      reservedDelta: movement.reservedDelta.toString(),
+      reason: movement.reason,
+      referenceType: movement.referenceType,
+      referenceId: movement.referenceId,
+      createdAt: movement.createdAt.toISOString(),
+    };
   }
 }

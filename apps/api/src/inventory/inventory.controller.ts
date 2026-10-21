@@ -1,10 +1,16 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
+import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
+import { ListInventoryMovementsQueryDto } from './dto/list-inventory-movements-query.dto';
 import { InventoryService } from './inventory.service';
+import {
+  InventoryBalanceListResponse,
+  InventoryMovementListResponse,
+} from './types/inventory-list-response.type';
 import { StockAdjustmentResponse } from './types/stock-adjustment-response.type';
 
 @Controller('inventory')
@@ -12,6 +18,21 @@ import { StockAdjustmentResponse } from './types/stock-adjustment-response.type'
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
+  @Get('balances')
+  listBalances(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ListInventoryBalancesQueryDto,
+  ): Promise<InventoryBalanceListResponse> {
+    return this.inventoryService.listBalances(organization.id, query);
+  }
+
+  @Get('movements')
+  listMovements(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ListInventoryMovementsQueryDto,
+  ): Promise<InventoryMovementListResponse> {
+    return this.inventoryService.listMovements(organization.id, query);
+  }
   @Post('adjustments')
   adjustStock(
     @CurrentOrganization() organization: OrganizationContext,

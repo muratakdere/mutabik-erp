@@ -255,6 +255,14 @@ X-Organization-Id: <organization-id>
 ```
 
 The adjustment operation updates the balance and movement history in one transaction.
+Inventory read endpoints:
+
+```text
+GET http://localhost:3000/api/inventory/balances?page=1&limit=20&warehouseId=<warehouse-id>
+GET http://localhost:3000/api/inventory/movements?page=1&limit=20&type=ADJUSTMENT
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
 
 ## Documentation
 

@@ -2,6 +2,8 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
+import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
+import { ListInventoryMovementsQueryDto } from './dto/list-inventory-movements-query.dto';
 import { InventoryService } from './inventory.service';
 
 const adjustment: AdjustStockDto = {
@@ -107,4 +109,86 @@ describe('InventoryService', () => {
     expect(tx.inventoryBalance.update).not.toHaveBeenCalled();
     expect(tx.inventoryMovement.create).not.toHaveBeenCalled();
   });
-});
+
+  it('lists tenant-scoped balances with available quantity', async () => {
+    const prisma = {
+      inventoryBalance: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'balance_1',
+            organizationId: 'org_1',
+            onHand: new Prisma.Decimal('100'),
+            reserved: new Prisma.Decimal('20'),
+            product: { id: 'product_1', sku: 'SKU-001', name: 'Kalem' },
+            warehouse: { id: 'warehouse_1', code: 'IST-01', name: 'Istanbul' },
+          },
+        ]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const service = new InventoryService(prisma);
+
+    const result = await service.listBalances(
+      'org_1',
+      new ListInventoryBalancesQueryDto(),
+    );
+
+    expect(prisma.inventoryBalance.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org_1' },
+      include: {
+        product: { select: { id: true, sku: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      skip: 0,
+      take: 20,
+    });
+    expect(result.data[0].available).toBe('80');
+    expect(result.meta.total).toBe(1);
+  });
+
+  it('lists tenant-scoped movement history with filters and pagination', async () => {
+    const prisma = {
+      inventoryMovement: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'movement_1',
+            organizationId: 'org_1',
+            productId: 'product_1',
+            warehouseId: 'warehouse_1',
+            type: 'ADJUSTMENT',
+            quantity: new Prisma.Decimal('10'),
+            onHandDelta: new Prisma.Decimal('10'),
+            reservedDelta: new Prisma.Decimal('0'),
+            reason: 'Opening count',
+            referenceType: null,
+            referenceId: null,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          },
+        ]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as unknown as PrismaService;
+    const service = new InventoryService(prisma);
+    const query = Object.assign(new ListInventoryMovementsQueryDto(), {
+      page: 2,
+      limit: 10,
+      productId: 'product_1',
+      type: 'ADJUSTMENT' as const,
+    });
+
+    const result = await service.listMovements('org_1', query);
+
+    expect(prisma.inventoryMovement.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org_1',
+        productId: 'product_1',
+        type: 'ADJUSTMENT',
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: 10,
+      take: 10,
+    });
+    expect(result.data[0].onHandDelta).toBe('10');
+    expect(result.meta.totalPages).toBe(3);
+  });});
