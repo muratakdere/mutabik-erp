@@ -270,7 +270,8 @@ Initial persistence model:
 - `InventoryBalance` stores on-hand and reserved quantities per organization, product, and warehouse.
 - `InventoryMovement` stores immutable stock movement history and signed quantity deltas.
 - Available quantity is calculated as `onHand - reserved`.
-- PostgreSQL CHECK constraints prevent negative balances and reserved quantity above on-hand.
+- PostgreSQL CHECK constraints prevent negative balances and reserved quantity above on-hand.- Stock adjustments update the balance and movement history in one transaction.
+- Balance rows are locked with PostgreSQL `FOR UPDATE` before recalculation.
 
 Important rule:
 

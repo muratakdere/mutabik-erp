@@ -246,6 +246,15 @@ X-Organization-Id: <organization-id>
 ```
 
 Warehouse codes are normalized to uppercase and are unique within an organization. Setting `isActive` to `false` deactivates a warehouse without deleting its history.
+Inventory adjustment endpoint:
+
+```text
+POST http://localhost:3000/api/inventory/adjustments
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+The adjustment operation updates the balance and movement history in one transaction.
 
 ## Documentation
 
