@@ -1,11 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { CreateProductDto } from './dto/create-product.dto';
-import { UpdateProductDto } from './dto/update-product.dto';
-import { CatalogService } from './catalog.service';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
+import { CatalogService } from './catalog.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { ListProductsQueryDto } from './dto/list-products-query.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductListResponse } from './types/product-list-response.type';
 import { ProductResponse } from './types/product-response.type';
 
 @Controller('products')
@@ -33,7 +35,8 @@ export class CatalogController {
   @Get()
   list(
     @CurrentOrganization() organization: OrganizationContext,
-  ): Promise<ProductResponse[]> {
-    return this.catalogService.listProducts(organization.id);
+    @Query() query: ListProductsQueryDto,
+  ): Promise<ProductListResponse> {
+    return this.catalogService.listProducts(organization.id, query);
   }
 }

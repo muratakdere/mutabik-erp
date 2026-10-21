@@ -573,6 +573,7 @@ For example:
 - Duplicate SKU inside same organization is rejected
 - Same SKU across different organizations is allowed
 - Product queries are tenant-scoped
+- Product listing supports pagination, search, filtering, and sorting
 - Product updates require both product id and organization context
 - Deactivation is preferred over deletion for product master data
 

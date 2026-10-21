@@ -230,6 +230,7 @@ Product endpoints:
 POST  http://localhost:3000/api/products
 GET   http://localhost:3000/api/products
 PATCH http://localhost:3000/api/products/<product-id>
+GET   http://localhost:3000/api/products?page=1&limit=20&search=kalem&isActive=true&sortBy=name&sortOrder=asc
 Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```

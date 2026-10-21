@@ -2,7 +2,9 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ListProductsQueryDto } from './dto/list-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductListResponse } from './types/product-list-response.type';
 import { ProductResponse } from './types/product-response.type';
 
 @Injectable()
@@ -38,13 +40,47 @@ export class CatalogService {
     }
   }
 
-  async listProducts(organizationId: string): Promise<ProductResponse[]> {
-    const products = await this.prisma.product.findMany({
-      where: { organizationId },
-      orderBy: { createdAt: 'desc' },
-    });
+  async listProducts(
+    organizationId: string,
+    query: ListProductsQueryDto,
+  ): Promise<ProductListResponse> {
+    const where: Prisma.ProductWhereInput = {
+      organizationId,
+      ...(query.isActive === undefined ? {} : { isActive: query.isActive }),
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { sku: { contains: query.search, mode: 'insensitive' } },
+              { name: { contains: query.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    const orderBy: Prisma.ProductOrderByWithRelationInput = {
+      [query.sortBy]: query.sortOrder,
+    };
+    const skip = (query.page - 1) * query.limit;
 
-    return products.map((product) => this.toResponse(product));
+    const [products, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        orderBy,
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+
+    return {
+      data: products.map((product) => this.toResponse(product)),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+    };
   }
 
   async updateProduct(

@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { CatalogService } from './catalog.service';
+import { ListProductsQueryDto } from './dto/list-products-query.dto';
 
 const createProductDto = {
   sku: 'SKU-001',
@@ -57,18 +58,65 @@ describe('CatalogService', () => {
     const prisma = {
       product: {
         findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
       },
     } as unknown as PrismaService;
     const service = new CatalogService(prisma);
 
-    await service.listProducts('org_2');
+    await service.listProducts('org_2', new ListProductsQueryDto());
 
     expect(prisma.product.findMany).toHaveBeenCalledWith({
       where: { organizationId: 'org_2' },
       orderBy: { createdAt: 'desc' },
+      skip: 0,
+      take: 20,
+    });
+    expect(prisma.product.count).toHaveBeenCalledWith({
+      where: { organizationId: 'org_2' },
     });
   });
 
+  it('applies tenant-scoped filters and pagination', async () => {
+    const prisma = {
+      product: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(45),
+      },
+    } as unknown as PrismaService;
+    const service = new CatalogService(prisma);
+    const query = Object.assign(new ListProductsQueryDto(), {
+      page: 2,
+      limit: 10,
+      search: 'kalem',
+      isActive: true,
+      category: 'Office',
+      sortBy: 'name' as const,
+      sortOrder: 'asc' as const,
+    });
+
+    const result = await service.listProducts('org_1', query);
+
+    expect(prisma.product.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'org_1',
+        isActive: true,
+        category: 'Office',
+        OR: [
+          { sku: { contains: 'kalem', mode: 'insensitive' } },
+          { name: { contains: 'kalem', mode: 'insensitive' } },
+        ],
+      },
+      orderBy: { name: 'asc' },
+      skip: 10,
+      take: 10,
+    });
+    expect(result.meta).toEqual({
+      page: 2,
+      limit: 10,
+      total: 45,
+      totalPages: 5,
+    });
+  });
   it('maps duplicate sku errors to conflict responses', async () => {
     const uniqueError = new Prisma.PrismaClientKnownRequestError(
       'Unique constraint failed',
