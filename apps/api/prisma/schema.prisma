@@ -55,6 +55,7 @@ model Organization {
   status      OrganizationStatus @default(ACTIVE)
   memberships Membership[]
   products    Product[]
+  warehouses  Warehouse[]
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
@@ -98,4 +99,21 @@ model Product {
   @@index([organizationId])
   @@index([organizationId, isActive])
   @@map("products")
+}
+
+model Warehouse {
+  id             String       @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  description    String?
+  isActive       Boolean      @default(true)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@index([organizationId, isActive])
+  @@map("warehouses")
 }

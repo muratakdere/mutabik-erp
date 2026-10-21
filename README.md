@@ -236,6 +236,16 @@ X-Organization-Id: <organization-id>
 ```
 
 PATCH updates product master data. Setting `isActive` to `false` deactivates a product without deleting its history.
+Warehouse endpoints:
+
+```text
+POST http://localhost:3000/api/warehouses
+GET  http://localhost:3000/api/warehouses
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+Warehouse codes are normalized to uppercase and are unique within an organization.
 
 ## Documentation
 

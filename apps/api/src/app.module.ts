@@ -5,6 +5,7 @@ import { CatalogModule } from './catalog/catalog.module';
 import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { WarehousesModule } from './warehouses/warehouses.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
     AuthModule,
     CatalogModule,
     OrganizationsModule,
+    WarehousesModule,
   ],
 })
 export class AppModule {}
