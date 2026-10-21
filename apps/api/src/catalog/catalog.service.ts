@@ -1,7 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductResponse } from './types/product-response.type';
 
 @Injectable()
@@ -44,6 +45,39 @@ export class CatalogService {
     });
 
     return products.map((product) => this.toResponse(product));
+  }
+
+  async updateProduct(
+    organizationId: string,
+    productId: string,
+    dto: UpdateProductDto,
+  ): Promise<ProductResponse> {
+    try {
+      const result = await this.prisma.product.updateMany({
+        where: { id: productId, organizationId },
+        data: dto,
+      });
+
+      if (result.count === 0) {
+        throw new NotFoundException('Product not found.');
+      }
+
+      const product = await this.prisma.product.findUniqueOrThrow({
+        where: { id: productId },
+      });
+
+      return this.toResponse(product);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+
+      if (this.isUniqueConstraintError(error)) {
+        throw new ConflictException('SKU already exists in this organization.');
+      }
+
+      throw error;
+    }
   }
 
   private toResponse(product: Prisma.ProductGetPayload<object>): ProductResponse {

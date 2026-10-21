@@ -227,11 +227,14 @@ X-Organization-Id: <organization-id>
 Product endpoints:
 
 ```text
-POST http://localhost:3000/api/products
-GET  http://localhost:3000/api/products
+POST  http://localhost:3000/api/products
+GET   http://localhost:3000/api/products
+PATCH http://localhost:3000/api/products/<product-id>
 Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
+
+PATCH updates product master data. Setting `isActive` to `false` deactivates a product without deleting its history.
 
 ## Documentation
 
