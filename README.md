@@ -213,6 +213,17 @@ GET http://localhost:3000/api/auth/me
 Authorization: Bearer <access-token>
 ```
 
+Organization endpoints:
+
+```text
+GET http://localhost:3000/api/organizations
+Authorization: Bearer <access-token>
+
+GET http://localhost:3000/api/organizations/context
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
 ## Documentation
 
 Current planning documents:
@@ -251,6 +262,7 @@ Implemented so far:
 - Initial register endpoint with user, organization, and owner membership creation
 - Login endpoint with a short-lived JWT access token and active memberships
 - JWT guard, current-user decorator, and protected `/auth/me` endpoint
+- Organization context guard and membership-scoped organization endpoints
 
 Next planned step:
 

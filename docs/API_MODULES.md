@@ -164,6 +164,16 @@ Should not own:
 - Role permission checks
 - Product/inventory business logic
 
+### organizations
+
+Owns organization context and membership-scoped organization reads.
+
+Current first slice:
+
+- `GET /api/organizations` lists active organizations available to the authenticated user.
+- `GET /api/organizations/context` requires `X-Organization-Id` and verifies active membership before attaching the organization context to the request.
+
+The client-provided organization id is never trusted by itself; access is checked against the authenticated user membership.
 ### users
 
 Owns user profile and organization user management.
