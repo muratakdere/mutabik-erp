@@ -56,6 +56,8 @@ model Organization {
   memberships Membership[]
   products    Product[]
   warehouses  Warehouse[]
+  inventoryBalances InventoryBalance[]
+  inventoryMovements InventoryMovement[]
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
@@ -92,6 +94,8 @@ model Product {
   taxRate        Decimal?     @db.Decimal(5, 2)
   isActive       Boolean      @default(true)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryBalances InventoryBalance[]
+  inventoryMovements InventoryMovement[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -109,6 +113,8 @@ model Warehouse {
   description    String?
   isActive       Boolean      @default(true)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryBalances InventoryBalance[]
+  inventoryMovements InventoryMovement[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -116,4 +122,55 @@ model Warehouse {
   @@index([organizationId])
   @@index([organizationId, isActive])
   @@map("warehouses")
+}
+enum InventoryMovementType {
+  PURCHASE_RECEIPT
+  SALE_SHIPMENT
+  CUSTOMER_RETURN
+  SUPPLIER_RETURN
+  TRANSFER_IN
+  TRANSFER_OUT
+  ADJUSTMENT
+}
+
+model InventoryBalance {
+  id             String       @id @default(cuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  onHand         Decimal      @default(0) @db.Decimal(14, 3)
+  reserved       Decimal      @default(0) @db.Decimal(14, 3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse      Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, productId, warehouseId])
+  @@index([organizationId, warehouseId])
+  @@index([organizationId, productId])
+  @@map("inventory_balances")
+}
+
+model InventoryMovement {
+  id             String                @id @default(cuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  type           InventoryMovementType
+  quantity       Decimal               @db.Decimal(14, 3)
+  onHandDelta    Decimal               @db.Decimal(14, 3)
+  reservedDelta  Decimal               @default(0) @db.Decimal(14, 3)
+  reason         String?
+  referenceType  String?
+  referenceId    String?
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  warehouse      Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  createdAt      DateTime              @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, productId, warehouseId, createdAt])
+  @@index([organizationId, referenceType, referenceId])
+  @@map("inventory_movements")
 }

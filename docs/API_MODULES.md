@@ -265,6 +265,12 @@ Responsibilities:
 - Available stock calculation
 - Overselling prevention
 - Transaction-safe stock updates
+Initial persistence model:
+
+- `InventoryBalance` stores on-hand and reserved quantities per organization, product, and warehouse.
+- `InventoryMovement` stores immutable stock movement history and signed quantity deltas.
+- Available quantity is calculated as `onHand - reserved`.
+- PostgreSQL CHECK constraints prevent negative balances and reserved quantity above on-hand.
 
 Important rule:
 
