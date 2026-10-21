@@ -224,6 +224,15 @@ Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
+Product endpoints:
+
+```text
+POST http://localhost:3000/api/products
+GET  http://localhost:3000/api/products
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
 ## Documentation
 
 Current planning documents:
@@ -263,6 +272,7 @@ Implemented so far:
 - Login endpoint with a short-lived JWT access token and active memberships
 - JWT guard, current-user decorator, and protected `/auth/me` endpoint
 - Organization context guard and membership-scoped organization endpoints
+- Tenant-scoped product catalog with organization-level SKU uniqueness
 
 Next planned step:
 

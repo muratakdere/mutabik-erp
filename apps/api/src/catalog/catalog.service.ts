@@ -1,0 +1,72 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../common/database/prisma.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { ProductResponse } from './types/product-response.type';
+
+@Injectable()
+export class CatalogService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async createProduct(
+    organizationId: string,
+    dto: CreateProductDto,
+  ): Promise<ProductResponse> {
+    try {
+      const product = await this.prisma.product.create({
+        data: {
+          organizationId,
+          sku: dto.sku,
+          name: dto.name,
+          description: dto.description,
+          category: dto.category,
+          unit: dto.unit,
+          purchasePrice: dto.purchasePrice,
+          salePrice: dto.salePrice,
+          taxRate: dto.taxRate,
+        },
+      });
+
+      return this.toResponse(product);
+    } catch (error) {
+      if (this.isUniqueConstraintError(error)) {
+        throw new ConflictException('SKU already exists in this organization.');
+      }
+
+      throw error;
+    }
+  }
+
+  async listProducts(organizationId: string): Promise<ProductResponse[]> {
+    const products = await this.prisma.product.findMany({
+      where: { organizationId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return products.map((product) => this.toResponse(product));
+  }
+
+  private toResponse(product: Prisma.ProductGetPayload<object>): ProductResponse {
+    return {
+      id: product.id,
+      organizationId: product.organizationId,
+      sku: product.sku,
+      name: product.name,
+      description: product.description,
+      category: product.category,
+      unit: product.unit,
+      purchasePrice: product.purchasePrice.toString(),
+      salePrice: product.salePrice.toString(),
+      taxRate: product.taxRate?.toString() ?? null,
+      isActive: product.isActive,
+    };
+  }
+
+  private isUniqueConstraintError(
+    error: unknown,
+  ): error is Prisma.PrismaClientKnownRequestError {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
+    );
+  }
+}

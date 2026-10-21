@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
+import { CatalogModule } from './catalog/catalog.module';
 import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
 import { OrganizationsModule } from './organizations/organizations.module';
@@ -14,6 +15,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
     PrismaModule,
     HealthModule,
     AuthModule,
+    CatalogModule,
     OrganizationsModule,
   ],
 })
