@@ -11,6 +11,7 @@ import { PasswordService } from './password.service';
 import { LoginResponse } from './types/login-response.type';
 import { RegisterResponse } from './types/register-response.type';
 import { TokenService } from './token.service';
+import { AuthenticatedUser } from './types/authenticated-user.type';
 
 @Injectable()
 export class AuthService {
@@ -123,6 +124,29 @@ export class AuthService {
     };
   }
 
+  async getCurrentUser(user: AuthenticatedUser): Promise<LoginResponse['user']> {
+    const currentUser = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        status: true,
+      },
+    });
+
+    if (!currentUser || currentUser.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Authentication required.');
+    }
+
+    return {
+      id: currentUser.id,
+      email: currentUser.email,
+      firstName: currentUser.firstName,
+      lastName: currentUser.lastName,
+    };
+  }
   private isUniqueConstraintError(
     error: unknown,
   ): error is Prisma.PrismaClientKnownRequestError {

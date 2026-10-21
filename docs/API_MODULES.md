@@ -133,6 +133,8 @@ Current first slice:
 - The response must not include `passwordHash` or raw credential data.
 - Login verifies the password, requires an active user, and returns active organization memberships.
 - Login returns a short-lived access token containing the user id as `sub`; organization context is selected separately.
+- JWT guard protects `/api/auth/me`, verifies the Bearer token, and places the authenticated user id on the request.
+- `@CurrentUser()` reads the authenticated user context for the controller method.
 
 Should not own:
 

@@ -206,6 +206,13 @@ Example body:
 }
 ```
 
+Current user endpoint:
+
+```text
+GET http://localhost:3000/api/auth/me
+Authorization: Bearer <access-token>
+```
+
 ## Documentation
 
 Current planning documents:
@@ -243,7 +250,8 @@ Implemented so far:
 - Prisma database layer and initial identity schema
 - Initial register endpoint with user, organization, and owner membership creation
 - Login endpoint with a short-lived JWT access token and active memberships
+- JWT guard, current-user decorator, and protected `/auth/me` endpoint
 
 Next planned step:
 
-- Add refresh token rotation and protected route authentication.
+- Add refresh token rotation, organization context, and permission guards.
