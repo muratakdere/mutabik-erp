@@ -245,7 +245,7 @@ Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
-Warehouse codes are normalized to uppercase and are unique within an organization.
+Warehouse codes are normalized to uppercase and are unique within an organization. Setting `isActive` to `false` deactivates a warehouse without deleting its history.
 
 ## Documentation
 

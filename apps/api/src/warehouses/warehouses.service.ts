@@ -1,7 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { CreateWarehouseDto } from './dto/create-warehouse.dto';
+import { UpdateWarehouseDto } from './dto/update-warehouse.dto';
 import { WarehouseResponse } from './types/warehouse-response.type';
 
 @Injectable()
@@ -34,6 +35,40 @@ export class WarehousesService {
     }
   }
 
+  async updateWarehouse(
+    organizationId: string,
+    warehouseId: string,
+    dto: UpdateWarehouseDto,
+  ): Promise<WarehouseResponse> {
+    try {
+      const result = await this.prisma.warehouse.updateMany({
+        where: { id: warehouseId, organizationId },
+        data: dto,
+      });
+
+      if (result.count === 0) {
+        throw new NotFoundException('Warehouse not found.');
+      }
+
+      const warehouse = await this.prisma.warehouse.findUniqueOrThrow({
+        where: { id: warehouseId },
+      });
+
+      return this.toResponse(warehouse);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+
+      if (this.isUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Warehouse code already exists in this organization.',
+        );
+      }
+
+      throw error;
+    }
+  }
   async listWarehouses(organizationId: string): Promise<WarehouseResponse[]> {
     const warehouses = await this.prisma.warehouse.findMany({
       where: { organizationId },
