@@ -7,6 +7,7 @@ import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { SalesOrdersModule } from './sales-orders/sales-orders.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     CatalogModule,
     CustomersModule,
     OrganizationsModule,
+    SalesOrdersModule,
     WarehousesModule,
   ],
 })

@@ -258,6 +258,16 @@ X-Organization-Id: <organization-id>
 ```
 
 Customer codes are normalized to uppercase and are unique within an organization. Setting `status` to `INACTIVE` deactivates a customer without deleting its history.
+Sales Order endpoint:
+
+```text
+POST http://localhost:3000/api/sales-orders
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+The first Sales Order slice creates a `DRAFT` order and snapshots the current product price, name, SKU, and unit. It does not reserve stock yet.
+
 Inventory adjustment endpoint:
 
 ```text
@@ -310,7 +320,7 @@ Development rules:
 
 ## Current Status
 
-The project is currently in Milestone 4: inventory foundations and master data.
+The project is currently in Milestone 5: sales order draft foundation.
 
 Implemented so far:
 
@@ -328,7 +338,8 @@ Implemented so far:
 - Tenant-scoped warehouse management
 - Transaction-safe inventory adjustments, movements, and reservations
 - Tenant-scoped customer master data
+- Draft sales orders with product price snapshots and calculated totals
 
 Next planned step:
 
-- Add the first sales order slice, starting with a draft order and customer/product references.
+- Add sales order confirmation with transaction-safe stock reservation.

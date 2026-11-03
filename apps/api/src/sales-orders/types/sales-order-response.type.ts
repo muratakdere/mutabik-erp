@@ -1,0 +1,29 @@
+import { SalesOrderStatus } from '@prisma/client';
+
+export interface SalesOrderItemResponse {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unit: string;
+  quantity: string;
+  unitPrice: string;
+  taxRate: string | null;
+  lineSubtotal: string;
+  lineTax: string;
+  lineTotal: string;
+}
+
+export interface SalesOrderResponse {
+  id: string;
+  organizationId: string;
+  orderNumber: string;
+  customerId: string;
+  warehouseId: string;
+  status: SalesOrderStatus;
+  subtotal: string;
+  taxTotal: string;
+  grandTotal: string;
+  notes: string | null;
+  items: SalesOrderItemResponse[];
+}
