@@ -255,6 +255,15 @@ X-Organization-Id: <organization-id>
 ```
 
 The adjustment operation updates the balance and movement history in one transaction.
+Reservation endpoint:
+
+```text
+POST http://localhost:3000/api/inventory/reservations
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+Use `operation: RESERVE` to reserve available stock or `operation: RELEASE` to release an existing reservation without changing on-hand stock.
 Inventory read endpoints:
 
 ```text

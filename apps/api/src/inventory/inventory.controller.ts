@@ -4,6 +4,7 @@ import { CurrentOrganization } from '../organizations/current-organization.decor
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
+import { ChangeReservationDto } from './dto/change-reservation.dto';
 import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
 import { ListInventoryMovementsQueryDto } from './dto/list-inventory-movements-query.dto';
 import { InventoryService } from './inventory.service';
@@ -12,6 +13,7 @@ import {
   InventoryMovementListResponse,
 } from './types/inventory-list-response.type';
 import { StockAdjustmentResponse } from './types/stock-adjustment-response.type';
+import { StockReservationResponse } from './types/stock-reservation-response.type';
 
 @Controller('inventory')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
@@ -33,6 +35,15 @@ export class InventoryController {
   ): Promise<InventoryMovementListResponse> {
     return this.inventoryService.listMovements(organization.id, query);
   }
+
+  @Post('reservations')
+  changeReservation(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Body() dto: ChangeReservationDto,
+  ): Promise<StockReservationResponse> {
+    return this.inventoryService.changeReservation(organization.id, dto);
+  }
+
   @Post('adjustments')
   adjustStock(
     @CurrentOrganization() organization: OrganizationContext,

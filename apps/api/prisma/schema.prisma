@@ -131,6 +131,8 @@ enum InventoryMovementType {
   TRANSFER_IN
   TRANSFER_OUT
   ADJUSTMENT
+  RESERVATION
+  RESERVATION_RELEASE
 }
 
 model InventoryBalance {

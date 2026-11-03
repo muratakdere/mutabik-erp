@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
+import { ChangeReservationDto } from './dto/change-reservation.dto';
 import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
 import { ListInventoryMovementsQueryDto } from './dto/list-inventory-movements-query.dto';
 import { InventoryService } from './inventory.service';
@@ -42,8 +43,8 @@ describe('InventoryService', () => {
         upsert: jest.fn().mockResolvedValue(undefined),
         update: jest.fn().mockImplementation(({ data }) => ({
           id: 'balance_1',
-          onHand: data.onHand,
-          reserved: new Prisma.Decimal(reserved),
+          onHand: data.onHand ?? new Prisma.Decimal(onHand),
+          reserved: data.reserved ?? new Prisma.Decimal(reserved),
         })),
       },
       inventoryMovement: {
@@ -191,4 +192,81 @@ describe('InventoryService', () => {
     });
     expect(result.data[0].onHandDelta).toBe('10');
     expect(result.meta.totalPages).toBe(3);
+  });
+  it('reserves available stock without changing on-hand quantity', async () => {
+    const { prisma, tx } = createTransactionMock('100', '20');
+    const service = new InventoryService(prisma);
+    const dto: ChangeReservationDto = {
+      productId: 'product_1',
+      warehouseId: 'warehouse_1',
+      quantity: 10,
+      operation: 'RESERVE',
+      referenceType: 'SALES_ORDER',
+      referenceId: 'order_1',
+    };
+
+    const result = await service.changeReservation('org_1', dto);
+
+    expect(tx.inventoryBalance.update).toHaveBeenCalledWith({
+      where: { id: 'balance_1' },
+      data: { reserved: new Prisma.Decimal('30') },
+    });
+    expect(tx.inventoryMovement.create).toHaveBeenCalledWith({
+      data: {
+        organizationId: 'org_1',
+        productId: 'product_1',
+        warehouseId: 'warehouse_1',
+        type: 'RESERVATION',
+        quantity: new Prisma.Decimal('10'),
+        onHandDelta: 0,
+        reservedDelta: new Prisma.Decimal('10'),
+        reason: undefined,
+        referenceType: 'SALES_ORDER',
+        referenceId: 'order_1',
+      },
+    });
+    expect(result).toMatchObject({
+      onHand: '100',
+      reserved: '30',
+      available: '70',
+    });
+  });
+
+  it('rejects a reservation larger than available stock', async () => {
+    const { prisma, tx } = createTransactionMock('100', '20');
+    const service = new InventoryService(prisma);
+
+    await expect(
+      service.changeReservation('org_1', {
+        productId: 'product_1',
+        warehouseId: 'warehouse_1',
+        quantity: 81,
+        operation: 'RESERVE',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(tx.inventoryBalance.update).not.toHaveBeenCalled();
+    expect(tx.inventoryMovement.create).not.toHaveBeenCalled();
+  });
+
+  it('releases reserved stock without changing on-hand quantity', async () => {
+    const { prisma, tx } = createTransactionMock('100', '20');
+    const service = new InventoryService(prisma);
+
+    const result = await service.changeReservation('org_1', {
+      productId: 'product_1',
+      warehouseId: 'warehouse_1',
+      quantity: 5,
+      operation: 'RELEASE',
+    });
+
+    expect(tx.inventoryBalance.update).toHaveBeenCalledWith({
+      where: { id: 'balance_1' },
+      data: { reserved: new Prisma.Decimal('15') },
+    });
+    expect(result).toMatchObject({
+      onHand: '100',
+      reserved: '15',
+      available: '85',
+    });
   });});
