@@ -246,6 +246,18 @@ X-Organization-Id: <organization-id>
 ```
 
 Warehouse codes are normalized to uppercase and are unique within an organization. Setting `isActive` to `false` deactivates a warehouse without deleting its history.
+
+Customer endpoints:
+
+```text
+POST  http://localhost:3000/api/customers
+GET   http://localhost:3000/api/customers
+PATCH http://localhost:3000/api/customers/<customer-id>
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+Customer codes are normalized to uppercase and are unique within an organization. Setting `status` to `INACTIVE` deactivates a customer without deleting its history.
 Inventory adjustment endpoint:
 
 ```text
@@ -298,7 +310,7 @@ Development rules:
 
 ## Current Status
 
-The project is currently in Milestone 2: authentication and tenant foundation.
+The project is currently in Milestone 4: inventory foundations and master data.
 
 Implemented so far:
 
@@ -313,7 +325,10 @@ Implemented so far:
 - JWT guard, current-user decorator, and protected `/auth/me` endpoint
 - Organization context guard and membership-scoped organization endpoints
 - Tenant-scoped product catalog with organization-level SKU uniqueness
+- Tenant-scoped warehouse management
+- Transaction-safe inventory adjustments, movements, and reservations
+- Tenant-scoped customer master data
 
 Next planned step:
 
-- Add refresh token rotation, organization context, and permission guards.
+- Add the first sales order slice, starting with a draft order and customer/product references.
