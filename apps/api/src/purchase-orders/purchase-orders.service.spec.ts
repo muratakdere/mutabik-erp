@@ -106,4 +106,70 @@ describe('PurchaseOrdersService', () => {
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('approves only a draft order while holding the order row lock', async () => {
+    const order = {
+      id: 'purchase_order_1',
+      organizationId: 'org_1',
+      supplierId: 'supplier_1',
+      warehouseId: 'warehouse_1',
+      orderNumber: 'PO-TEST',
+      status: 'DRAFT',
+      subtotal: new Prisma.Decimal('125'),
+      taxTotal: new Prisma.Decimal('25'),
+      grandTotal: new Prisma.Decimal('150'),
+      notes: null,
+      items: [],
+    };
+    const approvedOrder = { ...order, status: 'APPROVED' };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: order.id }]),
+      purchaseOrder: {
+        findFirst: jest.fn().mockResolvedValue(order),
+        update: jest.fn().mockResolvedValue(approvedOrder),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(prisma);
+
+    const result = await service.approveOrder('org_1', order.id);
+
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.purchaseOrder.update).toHaveBeenCalledWith({
+      where: { id: order.id },
+      data: { status: 'APPROVED' },
+      include: { items: true },
+    });
+    expect(result.status).toBe('APPROVED');
+  });
+
+  it('rejects approval when the order is not in draft state', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'purchase_order_1' }]),
+      purchaseOrder: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'purchase_order_1',
+          organizationId: 'org_1',
+          status: 'APPROVED',
+          items: [],
+        }),
+        update: jest.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(prisma);
+
+    await expect(
+      service.approveOrder('org_1', 'purchase_order_1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.purchaseOrder.update).not.toHaveBeenCalled();
+  });
 });

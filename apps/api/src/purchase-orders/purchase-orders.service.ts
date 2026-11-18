@@ -95,6 +95,47 @@ export class PurchaseOrdersService {
     });
   }
 
+  async approveOrder(
+    organizationId: string,
+    orderId: string,
+  ): Promise<PurchaseOrderResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "purchase_orders"
+        WHERE "id" = ${orderId}
+          AND "organizationId" = ${organizationId}
+        FOR UPDATE
+      `;
+
+      if (lockedOrders.length === 0) {
+        throw new NotFoundException('Purchase order not found.');
+      }
+
+      const order = await tx.purchaseOrder.findFirst({
+        where: { id: orderId, organizationId },
+        include: { items: true },
+      });
+
+      if (!order) {
+        throw new NotFoundException('Purchase order not found.');
+      }
+      if (order.status !== 'DRAFT') {
+        throw new BadRequestException(
+          'Only draft purchase orders can be approved.',
+        );
+      }
+
+      const approvedOrder = await tx.purchaseOrder.update({
+        where: { id: order.id },
+        data: { status: 'APPROVED' },
+        include: { items: true },
+      });
+
+      return this.toResponse(approvedOrder);
+    });
+  }
+
   private toResponse(
     order: Prisma.PurchaseOrderGetPayload<{ include: { items: true } }>,
   ): PurchaseOrderResponse {

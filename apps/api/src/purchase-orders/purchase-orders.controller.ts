@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -11,6 +11,14 @@ import { PurchaseOrdersService } from './purchase-orders.service';
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
 export class PurchaseOrdersController {
   constructor(private readonly purchaseOrdersService: PurchaseOrdersService) {}
+
+  @Patch(':id/approve')
+  approve(
+    @Param('id') orderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<PurchaseOrderResponse> {
+    return this.purchaseOrdersService.approveOrder(organization.id, orderId);
+  }
 
   @Post()
   create(
