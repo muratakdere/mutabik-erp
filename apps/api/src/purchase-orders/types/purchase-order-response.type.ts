@@ -1,0 +1,30 @@
+import { PurchaseOrderStatus } from '@prisma/client';
+
+export interface PurchaseOrderItemResponse {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unit: string;
+  quantity: string;
+  receivedQuantity: string;
+  unitCost: string;
+  taxRate: string | null;
+  lineSubtotal: string;
+  lineTax: string;
+  lineTotal: string;
+}
+
+export interface PurchaseOrderResponse {
+  id: string;
+  organizationId: string;
+  orderNumber: string;
+  supplierId: string;
+  warehouseId: string;
+  status: PurchaseOrderStatus;
+  subtotal: string;
+  taxTotal: string;
+  grandTotal: string;
+  notes: string | null;
+  items: PurchaseOrderItemResponse[];
+}
