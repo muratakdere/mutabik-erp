@@ -12,6 +12,13 @@ import { SalesOrderResponse } from './types/sales-order-response.type';
 export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
 
+  @Patch(':id/ship')
+  ship(
+    @Param('id') orderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<SalesOrderResponse> {
+    return this.salesOrdersService.shipOrder(organization.id, orderId);
+  }
   @Patch(':id/confirm')
   confirm(
     @Param('id') orderId: string,

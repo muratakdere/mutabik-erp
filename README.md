@@ -263,11 +263,12 @@ Sales Order endpoint:
 ```text
 POST  http://localhost:3000/api/sales-orders
 PATCH http://localhost:3000/api/sales-orders/<order-id>/confirm
+PATCH http://localhost:3000/api/sales-orders/<order-id>/ship
 Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
-Sales Orders start as `DRAFT`. Confirmation reserves every item through Inventory in the same database transaction and changes the order to `CONFIRMED`. If any item lacks available stock, the order remains `DRAFT` and no reservation is committed.
+Sales Orders start as `DRAFT`. Confirmation reserves every item through Inventory in the same database transaction and changes the order to `CONFIRMED`. If any item lacks available stock, the order remains `DRAFT` and no reservation is committed. Shipment changes the order to `SHIPPED`, decreases on-hand stock, releases the reservation, and records a `SALE_SHIPMENT` movement.
 
 Inventory adjustment endpoint:
 
@@ -341,7 +342,8 @@ Implemented so far:
 - Tenant-scoped customer master data
 - Draft sales orders with product price snapshots and calculated totals
 - Transaction-safe sales order confirmation with stock reservations
+- Full sales order shipment with stock and reservation reduction
 
 Next planned step:
 
-- Add shipment workflow that decreases on-hand stock and releases the corresponding reservation.
+- Add invoice records and customer return workflow.

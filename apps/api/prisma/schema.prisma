@@ -25,6 +25,7 @@ enum CustomerStatus {
 enum SalesOrderStatus {
   DRAFT
   CONFIRMED
+  SHIPPED
   CANCELLED
 }
 

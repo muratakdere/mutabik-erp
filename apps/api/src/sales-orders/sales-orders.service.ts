@@ -140,6 +140,50 @@ export class SalesOrdersService {
       return this.toResponse(confirmedOrder);
     });
   }
+  async shipOrder(
+    organizationId: string,
+    orderId: string,
+  ): Promise<SalesOrderResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.salesOrder.findFirst({
+        where: { id: orderId, organizationId },
+        include: { items: true },
+      });
+
+      if (!order) {
+        throw new NotFoundException('Sales order not found.');
+      }
+
+      if (order.status !== 'CONFIRMED') {
+        throw new BadRequestException(
+          'Only confirmed sales orders can be shipped.',
+        );
+      }
+
+      for (const item of order.items) {
+        await this.inventoryService.shipStockWithinTransaction(
+          tx,
+          organizationId,
+          {
+            productId: item.productId,
+            warehouseId: order.warehouseId,
+            quantity: item.quantity,
+            reason: 'Shipment for sales order ' + order.orderNumber,
+            referenceType: 'SALES_ORDER',
+            referenceId: order.id,
+          },
+        );
+      }
+
+      const shippedOrder = await tx.salesOrder.update({
+        where: { id: order.id },
+        data: { status: 'SHIPPED' },
+        include: { items: true },
+      });
+
+      return this.toResponse(shippedOrder);
+    });
+  }
   private toResponse(
     order: Prisma.SalesOrderGetPayload<{ include: { items: true } }>,
   ): SalesOrderResponse {

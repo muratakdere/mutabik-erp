@@ -17,9 +17,19 @@ import { InventoryBalanceResponse } from './types/inventory-balance-response.typ
 import { InventoryMovementResponse } from './types/inventory-movement-response.type';
 import { StockAdjustmentResponse } from './types/stock-adjustment-response.type';
 import { StockReservationResponse } from './types/stock-reservation-response.type';
+import { StockShipmentResponse } from './types/stock-shipment-response.type';
 
 type ReservationInput = Omit<ChangeReservationDto, 'quantity'> & {
   quantity: number | Prisma.Decimal;
+};
+
+type ShipmentInput = {
+  productId: string;
+  warehouseId: string;
+  quantity: number | Prisma.Decimal;
+  reason?: string;
+  referenceType?: string;
+  referenceId?: string;
 };
 
 type LockedBalanceRow = {
@@ -221,6 +231,87 @@ export class InventoryService {
         quantity,
         onHandDelta: 0,
         reservedDelta,
+        reason: dto.reason,
+        referenceType: dto.referenceType,
+        referenceId: dto.referenceId,
+      },
+    });
+
+    return {
+      movementId: movement.id,
+      organizationId,
+      productId: dto.productId,
+      warehouseId: dto.warehouseId,
+      onHand: updatedBalance.onHand.toString(),
+      reserved: updatedBalance.reserved.toString(),
+      available: updatedBalance.onHand
+        .minus(updatedBalance.reserved)
+        .toString(),
+    };
+  }
+  async shipStockWithinTransaction(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    dto: ShipmentInput,
+  ): Promise<StockShipmentResponse> {
+    const [product, warehouse] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: dto.productId, organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: dto.warehouseId, organizationId, isActive: true },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!product || !warehouse) {
+      throw new NotFoundException('Product or warehouse not found.');
+    }
+
+    const balances = await tx.$queryRaw<LockedBalanceRow[]>`
+      SELECT "id", "onHand", "reserved"
+      FROM "inventory_balances"
+      WHERE "organizationId" = ${organizationId}
+        AND "productId" = ${dto.productId}
+        AND "warehouseId" = ${dto.warehouseId}
+      FOR UPDATE
+    `;
+    const balance = balances[0];
+
+    if (!balance) {
+      throw new NotFoundException('Inventory balance not found.');
+    }
+
+    const quantity = new Prisma.Decimal(dto.quantity);
+    if (quantity.greaterThan(balance.reserved)) {
+      throw new ConflictException(
+        'Cannot ship more stock than the reserved quantity.',
+      );
+    }
+    if (quantity.greaterThan(balance.onHand)) {
+      throw new ConflictException('Insufficient on-hand stock to ship.');
+    }
+
+    const nextOnHand = balance.onHand.minus(quantity);
+    const nextReserved = balance.reserved.minus(quantity);
+    const updatedBalance = await tx.inventoryBalance.update({
+      where: { id: balance.id },
+      data: {
+        onHand: nextOnHand,
+        reserved: nextReserved,
+      },
+    });
+
+    const movement = await tx.inventoryMovement.create({
+      data: {
+        organizationId,
+        productId: dto.productId,
+        warehouseId: dto.warehouseId,
+        type: InventoryMovementType.SALE_SHIPMENT,
+        quantity,
+        onHandDelta: quantity.negated(),
+        reservedDelta: quantity.negated(),
         reason: dto.reason,
         referenceType: dto.referenceType,
         referenceId: dto.referenceId,
