@@ -9,6 +9,7 @@ import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { OrganizationsModule } from './organizations/organizations.module';
+import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
 import { SalesOrdersModule } from './sales-orders/sales-orders.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
@@ -28,6 +29,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     CustomersModule,
     CustomerReturnsModule,
     OrganizationsModule,
+    PurchaseOrdersModule,
     SalesOrdersModule,
     SuppliersModule,
     WarehousesModule,

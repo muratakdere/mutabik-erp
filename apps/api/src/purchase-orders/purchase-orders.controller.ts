@@ -1,0 +1,22 @@
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentOrganization } from '../organizations/current-organization.decorator';
+import { OrganizationContextGuard } from '../organizations/organization-context.guard';
+import { OrganizationContext } from '../organizations/types/organization-context.type';
+import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { PurchaseOrderResponse } from './types/purchase-order-response.type';
+import { PurchaseOrdersService } from './purchase-orders.service';
+
+@Controller('purchase-orders')
+@UseGuards(JwtAuthGuard, OrganizationContextGuard)
+export class PurchaseOrdersController {
+  constructor(private readonly purchaseOrdersService: PurchaseOrdersService) {}
+
+  @Post()
+  create(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Body() dto: CreatePurchaseOrderDto,
+  ): Promise<PurchaseOrderResponse> {
+    return this.purchaseOrdersService.createDraftOrder(organization.id, dto);
+  }
+}
