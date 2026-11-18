@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CustomersModule } from './customers/customers.module';
+import { CustomerReturnsModule } from './returns/customer-returns.module';
 import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -24,6 +25,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     AuthModule,
     CatalogModule,
     CustomersModule,
+    CustomerReturnsModule,
     OrganizationsModule,
     SalesOrdersModule,
     WarehousesModule,

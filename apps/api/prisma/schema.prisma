@@ -35,6 +35,11 @@ enum InvoiceStatus {
   CANCELLED
 }
 
+enum CustomerReturnStatus {
+  COMPLETED
+  CANCELLED
+}
+
 enum MembershipStatus {
   ACTIVE
   INVITED
@@ -79,6 +84,7 @@ model Organization {
   customers          Customer[]
   salesOrders        SalesOrder[]
   invoices           Invoice[]
+  customerReturns     CustomerReturn[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -119,6 +125,7 @@ model Product {
   inventoryMovements InventoryMovement[]
   salesOrderItems    SalesOrderItem[]
   invoiceItems       InvoiceItem[]
+  customerReturnItems CustomerReturnItem[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -238,6 +245,7 @@ model SalesOrder {
   warehouse      Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   items          SalesOrderItem[]
   invoice        Invoice?
+  customerReturns CustomerReturn[]
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
@@ -310,4 +318,39 @@ model InvoiceItem {
   @@index([invoiceId])
   @@index([productId])
   @@map("invoice_items")
+}
+model CustomerReturn {
+  id             String              @id @default(cuid())
+  organizationId String
+  salesOrderId   String
+  returnNumber   String
+  status         CustomerReturnStatus @default(COMPLETED)
+  reason         String?
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrder     SalesOrder          @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
+  items          CustomerReturnItem[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([organizationId, returnNumber])
+  @@index([organizationId, salesOrderId])
+  @@index([organizationId, status])
+  @@map("customer_returns")
+}
+
+model CustomerReturnItem {
+  id            String        @id @default(cuid())
+  customerReturnId String
+  productId     String
+  productSku    String
+  productName   String
+  unit          String
+  quantity      Decimal       @db.Decimal(14, 3)
+  customerReturn CustomerReturn @relation(fields: [customerReturnId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt     DateTime      @default(now())
+
+  @@index([customerReturnId])
+  @@index([productId])
+  @@map("customer_return_items")
 }

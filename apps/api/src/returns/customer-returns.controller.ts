@@ -1,0 +1,27 @@
+import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentOrganization } from '../organizations/current-organization.decorator';
+import { OrganizationContextGuard } from '../organizations/organization-context.guard';
+import { OrganizationContext } from '../organizations/types/organization-context.type';
+import { CreateCustomerReturnDto } from './dto/create-customer-return.dto';
+import { CustomerReturnsService } from './customer-returns.service';
+import { CustomerReturnResponse } from './types/customer-return-response.type';
+
+@Controller('sales-orders')
+@UseGuards(JwtAuthGuard, OrganizationContextGuard)
+export class CustomerReturnsController {
+  constructor(private readonly customerReturnsService: CustomerReturnsService) {}
+
+  @Post(':id/returns')
+  create(
+    @Param('id') salesOrderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+    @Body() dto: CreateCustomerReturnDto,
+  ): Promise<CustomerReturnResponse> {
+    return this.customerReturnsService.createReturn(
+      organization.id,
+      salesOrderId,
+      dto,
+    );
+  }
+}

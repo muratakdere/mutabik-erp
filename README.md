@@ -265,11 +265,12 @@ POST  http://localhost:3000/api/sales-orders
 PATCH http://localhost:3000/api/sales-orders/<order-id>/confirm
 PATCH http://localhost:3000/api/sales-orders/<order-id>/ship
 POST  http://localhost:3000/api/sales-orders/<order-id>/invoice
+POST  http://localhost:3000/api/sales-orders/<order-id>/returns
 Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
-Sales Orders start as `DRAFT`. Confirmation reserves every item through Inventory in the same database transaction and changes the order to `CONFIRMED`. If any item lacks available stock, the order remains `DRAFT` and no reservation is committed. Shipment changes the order to `SHIPPED`, decreases on-hand stock, releases the reservation, and records a `SALE_SHIPMENT` movement. A shipped order can create one internal `ISSUED` invoice record; this does not integrate with Turkish e-Invoice systems.
+Sales Orders start as `DRAFT`. Confirmation reserves every item through Inventory in the same database transaction and changes the order to `CONFIRMED`. If any item lacks available stock, the order remains `DRAFT` and no reservation is committed. Shipment changes the order to `SHIPPED`, decreases on-hand stock, releases the reservation, and records a `SALE_SHIPMENT` movement. A shipped order can create one internal `ISSUED` invoice record; this does not integrate with Turkish e-Invoice systems. Customer returns are supported after shipment or invoicing; partial returns increase on-hand stock and record a `CUSTOMER_RETURN` movement in the same transaction, while cumulative returns cannot exceed shipped quantities.
 
 Inventory adjustment endpoint:
 
@@ -323,7 +324,7 @@ Development rules:
 
 ## Current Status
 
-The project is currently in Milestone 5: sales order draft foundation.
+The project is currently in Milestone 5: sales order and inventory workflow foundation.
 
 Implemented so far:
 
@@ -345,7 +346,8 @@ Implemented so far:
 - Transaction-safe sales order confirmation with stock reservations
 - Full sales order shipment with stock and reservation reduction
 - Internal invoice records created from shipped orders
+- Partial customer returns with transaction-safe stock movements
 
 Next planned step:
 
-- Add customer return workflow that increases stock through Inventory.
+- Add supplier return workflow and then begin dashboard/reporting foundations.
