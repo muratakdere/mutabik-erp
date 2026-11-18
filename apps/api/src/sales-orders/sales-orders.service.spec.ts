@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { InventoryService } from '../inventory/inventory.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { SalesOrdersService } from './sales-orders.service';
 
@@ -50,7 +51,7 @@ const order = {
 describe('SalesOrdersService', () => {
   it('rejects duplicate products in the same draft order', async () => {
     const prisma = {} as unknown as PrismaService;
-    const service = new SalesOrdersService(prisma);
+    const service = new SalesOrdersService(prisma, {} as InventoryService);
 
     await expect(service.createDraftOrder('org_1', {
       ...dto,
@@ -70,7 +71,7 @@ describe('SalesOrdersService', () => {
     const prisma = {
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     } as unknown as PrismaService;
-    const service = new SalesOrdersService(prisma);
+    const service = new SalesOrdersService(prisma, {} as InventoryService);
 
     await expect(service.createDraftOrder('org_1', dto)).rejects.toBeInstanceOf(NotFoundException);
     expect(tx.customer.findFirst).toHaveBeenCalledWith({
@@ -88,7 +89,7 @@ describe('SalesOrdersService', () => {
     const prisma = {
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     } as unknown as PrismaService;
-    const service = new SalesOrdersService(prisma);
+    const service = new SalesOrdersService(prisma, {} as InventoryService);
 
     const result = await service.createDraftOrder('org_1', dto);
     const createCall = tx.salesOrder.create.mock.calls[0][0];

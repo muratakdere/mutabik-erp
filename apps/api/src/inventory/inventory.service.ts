@@ -18,6 +18,10 @@ import { InventoryMovementResponse } from './types/inventory-movement-response.t
 import { StockAdjustmentResponse } from './types/stock-adjustment-response.type';
 import { StockReservationResponse } from './types/stock-reservation-response.type';
 
+type ReservationInput = Omit<ChangeReservationDto, 'quantity'> & {
+  quantity: number | Prisma.Decimal;
+};
+
 type LockedBalanceRow = {
   id: string;
   onHand: Prisma.Decimal;
@@ -131,101 +135,109 @@ export class InventoryService {
     organizationId: string,
     dto: ChangeReservationDto,
   ): Promise<StockReservationResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      const [product, warehouse] = await Promise.all([
-        tx.product.findFirst({
-          where: { id: dto.productId, organizationId, isActive: true },
-          select: { id: true },
-        }),
-        tx.warehouse.findFirst({
-          where: { id: dto.warehouseId, organizationId, isActive: true },
-          select: { id: true },
-        }),
-      ]);
+    return this.prisma.$transaction((tx) =>
+      this.reserveStockWithinTransaction(tx, organizationId, dto),
+    );
+  }
 
-      if (!product || !warehouse) {
-        throw new NotFoundException('Product or warehouse not found.');
-      }
+  async reserveStockWithinTransaction(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    dto: ReservationInput,
+  ): Promise<StockReservationResponse> {
+    const [product, warehouse] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: dto.productId, organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: dto.warehouseId, organizationId, isActive: true },
+        select: { id: true },
+      }),
+    ]);
 
-      await tx.inventoryBalance.upsert({
-        where: {
-          organizationId_productId_warehouseId: {
-            organizationId,
-            productId: dto.productId,
-            warehouseId: dto.warehouseId,
-          },
-        },
-        create: {
+    if (!product || !warehouse) {
+      throw new NotFoundException('Product or warehouse not found.');
+    }
+
+    await tx.inventoryBalance.upsert({
+      where: {
+        organizationId_productId_warehouseId: {
           organizationId,
           productId: dto.productId,
           warehouseId: dto.warehouseId,
         },
-        update: {},
-      });
-
-      const balances = await tx.$queryRaw<LockedBalanceRow[]>`
-        SELECT "id", "onHand", "reserved"
-        FROM "inventory_balances"
-        WHERE "organizationId" = ${organizationId}
-          AND "productId" = ${dto.productId}
-          AND "warehouseId" = ${dto.warehouseId}
-        FOR UPDATE
-      `;
-      const balance = balances[0];
-
-      if (!balance) {
-        throw new ConflictException('Inventory balance could not be created.');
-      }
-
-      const quantity = new Prisma.Decimal(dto.quantity);
-      const reservedDelta =
-        dto.operation === 'RESERVE' ? quantity : quantity.negated();
-      const nextReserved = balance.reserved.plus(reservedDelta);
-      const available = balance.onHand.minus(balance.reserved);
-
-      if (dto.operation === 'RESERVE' && quantity.greaterThan(available)) {
-        throw new ConflictException('Insufficient available stock to reserve.');
-      }
-
-      if (dto.operation === 'RELEASE' && quantity.greaterThan(balance.reserved)) {
-        throw new ConflictException('Cannot release more stock than reserved.');
-      }
-
-      const updatedBalance = await tx.inventoryBalance.update({
-        where: { id: balance.id },
-        data: { reserved: nextReserved },
-      });
-
-      const movement = await tx.inventoryMovement.create({
-        data: {
-          organizationId,
-          productId: dto.productId,
-          warehouseId: dto.warehouseId,
-          type:
-            dto.operation === 'RESERVE'
-              ? InventoryMovementType.RESERVATION
-              : InventoryMovementType.RESERVATION_RELEASE,
-          quantity,
-          onHandDelta: 0,
-          reservedDelta,
-          reason: dto.reason,
-          referenceType: dto.referenceType,
-          referenceId: dto.referenceId,
-        },
-      });
-
-      return {
-        movementId: movement.id,
+      },
+      create: {
         organizationId,
         productId: dto.productId,
         warehouseId: dto.warehouseId,
-        onHand: updatedBalance.onHand.toString(),
-        reserved: updatedBalance.reserved.toString(),
-        available: updatedBalance.onHand
-          .minus(updatedBalance.reserved)
-          .toString(),
-      };
+      },
+      update: {},
     });
+
+    const balances = await tx.$queryRaw<LockedBalanceRow[]>`
+      SELECT "id", "onHand", "reserved"
+      FROM "inventory_balances"
+      WHERE "organizationId" = ${organizationId}
+        AND "productId" = ${dto.productId}
+        AND "warehouseId" = ${dto.warehouseId}
+      FOR UPDATE
+    `;
+    const balance = balances[0];
+
+    if (!balance) {
+      throw new ConflictException('Inventory balance could not be created.');
+    }
+
+    const quantity = new Prisma.Decimal(dto.quantity);
+    const reservedDelta =
+      dto.operation === 'RESERVE' ? quantity : quantity.negated();
+    const nextReserved = balance.reserved.plus(reservedDelta);
+    const available = balance.onHand.minus(balance.reserved);
+
+    if (dto.operation === 'RESERVE' && quantity.greaterThan(available)) {
+      throw new ConflictException('Insufficient available stock to reserve.');
+    }
+
+    if (dto.operation === 'RELEASE' && quantity.greaterThan(balance.reserved)) {
+      throw new ConflictException('Cannot release more stock than reserved.');
+    }
+
+    const updatedBalance = await tx.inventoryBalance.update({
+      where: { id: balance.id },
+      data: { reserved: nextReserved },
+    });
+
+    const movement = await tx.inventoryMovement.create({
+      data: {
+        organizationId,
+        productId: dto.productId,
+        warehouseId: dto.warehouseId,
+        type:
+          dto.operation === 'RESERVE'
+            ? InventoryMovementType.RESERVATION
+            : InventoryMovementType.RESERVATION_RELEASE,
+        quantity,
+        onHandDelta: 0,
+        reservedDelta,
+        reason: dto.reason,
+        referenceType: dto.referenceType,
+        referenceId: dto.referenceId,
+      },
+    });
+
+    return {
+      movementId: movement.id,
+      organizationId,
+      productId: dto.productId,
+      warehouseId: dto.warehouseId,
+      onHand: updatedBalance.onHand.toString(),
+      reserved: updatedBalance.reserved.toString(),
+      available: updatedBalance.onHand
+        .minus(updatedBalance.reserved)
+        .toString(),
+    };
   }
   async listBalances(
     organizationId: string,

@@ -261,12 +261,13 @@ Customer codes are normalized to uppercase and are unique within an organization
 Sales Order endpoint:
 
 ```text
-POST http://localhost:3000/api/sales-orders
+POST  http://localhost:3000/api/sales-orders
+PATCH http://localhost:3000/api/sales-orders/<order-id>/confirm
 Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
-The first Sales Order slice creates a `DRAFT` order and snapshots the current product price, name, SKU, and unit. It does not reserve stock yet.
+Sales Orders start as `DRAFT`. Confirmation reserves every item through Inventory in the same database transaction and changes the order to `CONFIRMED`. If any item lacks available stock, the order remains `DRAFT` and no reservation is committed.
 
 Inventory adjustment endpoint:
 
@@ -339,7 +340,8 @@ Implemented so far:
 - Transaction-safe inventory adjustments, movements, and reservations
 - Tenant-scoped customer master data
 - Draft sales orders with product price snapshots and calculated totals
+- Transaction-safe sales order confirmation with stock reservations
 
 Next planned step:
 
-- Add sales order confirmation with transaction-safe stock reservation.
+- Add shipment workflow that decreases on-hand stock and releases the corresponding reservation.

@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -11,6 +11,14 @@ import { SalesOrderResponse } from './types/sales-order-response.type';
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
 export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
+
+  @Patch(':id/confirm')
+  confirm(
+    @Param('id') orderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<SalesOrderResponse> {
+    return this.salesOrdersService.confirmOrder(organization.id, orderId);
+  }
 
   @Post()
   createDraft(

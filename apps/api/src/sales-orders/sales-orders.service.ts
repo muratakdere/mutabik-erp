@@ -2,12 +2,16 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
+import { InventoryService } from '../inventory/inventory.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { SalesOrderResponse } from './types/sales-order-response.type';
 
 @Injectable()
 export class SalesOrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inventoryService: InventoryService,
+  ) {}
 
   async createDraftOrder(
     organizationId: string,
@@ -91,6 +95,51 @@ export class SalesOrdersService {
     });
   }
 
+  async confirmOrder(
+    organizationId: string,
+    orderId: string,
+  ): Promise<SalesOrderResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.salesOrder.findFirst({
+        where: { id: orderId, organizationId },
+        include: { items: true },
+      });
+
+      if (!order) {
+        throw new NotFoundException('Sales order not found.');
+      }
+
+      if (order.status !== 'DRAFT') {
+        throw new BadRequestException(
+          'Only draft sales orders can be confirmed.',
+        );
+      }
+
+      for (const item of order.items) {
+        await this.inventoryService.reserveStockWithinTransaction(
+          tx,
+          organizationId,
+          {
+            productId: item.productId,
+            warehouseId: order.warehouseId,
+            quantity: item.quantity,
+            operation: 'RESERVE',
+            reason: 'Reservation for sales order ' + order.orderNumber,
+            referenceType: 'SALES_ORDER',
+            referenceId: order.id,
+          },
+        );
+      }
+
+      const confirmedOrder = await tx.salesOrder.update({
+        where: { id: order.id },
+        data: { status: 'CONFIRMED' },
+        include: { items: true },
+      });
+
+      return this.toResponse(confirmedOrder);
+    });
+  }
   private toResponse(
     order: Prisma.SalesOrderGetPayload<{ include: { items: true } }>,
   ): SalesOrderResponse {
