@@ -1,0 +1,109 @@
+import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../common/database/prisma.service';
+import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { PurchaseOrdersService } from './purchase-orders.service';
+
+const dto: CreatePurchaseOrderDto = {
+  supplierId: 'supplier_1',
+  warehouseId: 'warehouse_1',
+  items: [
+    {
+      productId: 'product_1',
+      quantity: 10,
+      unitCost: 12.5,
+      taxRate: 20,
+    },
+  ],
+};
+
+const product = {
+  id: 'product_1',
+  organizationId: 'org_1',
+  sku: 'SKU-001',
+  name: 'Demo Product',
+  unit: 'piece',
+  purchasePrice: new Prisma.Decimal('10'),
+  salePrice: new Prisma.Decimal('20'),
+  taxRate: new Prisma.Decimal('10'),
+  isActive: true,
+};
+
+describe('PurchaseOrdersService', () => {
+  it('creates a draft order with product snapshots and calculated totals', async () => {
+    const createdOrder = {
+      id: 'purchase_order_1',
+      organizationId: 'org_1',
+      supplierId: 'supplier_1',
+      warehouseId: 'warehouse_1',
+      orderNumber: 'PO-TEST',
+      status: 'DRAFT',
+      subtotal: new Prisma.Decimal('125'),
+      taxTotal: new Prisma.Decimal('25'),
+      grandTotal: new Prisma.Decimal('150'),
+      notes: null,
+      items: [
+        {
+          id: 'purchase_item_1',
+          productId: 'product_1',
+          productSku: 'SKU-001',
+          productName: 'Demo Product',
+          unit: 'piece',
+          quantity: new Prisma.Decimal('10'),
+          receivedQuantity: new Prisma.Decimal('0'),
+          unitCost: new Prisma.Decimal('12.5'),
+          taxRate: new Prisma.Decimal('20'),
+          lineSubtotal: new Prisma.Decimal('125'),
+          lineTax: new Prisma.Decimal('25'),
+          lineTotal: new Prisma.Decimal('150'),
+        },
+      ],
+    };
+    const tx = {
+      supplier: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'supplier_1' }),
+      },
+      warehouse: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'warehouse_1' }),
+      },
+      product: {
+        findMany: jest.fn().mockResolvedValue([product]),
+      },
+      purchaseOrder: {
+        create: jest.fn().mockResolvedValue(createdOrder),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(prisma);
+
+    const result = await service.createDraftOrder('org_1', dto);
+
+    expect(tx.supplier.findFirst).toHaveBeenCalledWith({
+      where: { id: 'supplier_1', organizationId: 'org_1', status: 'ACTIVE' },
+    });
+    expect(tx.purchaseOrder.create).toHaveBeenCalled();
+    expect(result.status).toBe('DRAFT');
+    expect(result.grandTotal).toBe('150');
+    expect(result.items[0].receivedQuantity).toBe('0');
+  });
+
+  it('rejects duplicate product lines before opening a transaction', async () => {
+    const prisma = {
+      $transaction: jest.fn(),
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(prisma);
+
+    await expect(
+      service.createDraftOrder('org_1', {
+        ...dto,
+        items: [dto.items[0], dto.items[0]],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
