@@ -111,6 +111,7 @@ model Organization {
   supplierReturns    SupplierReturn[]
   salesOrders        SalesOrder[]
   invoices           Invoice[]
+  supplierInvoices   SupplierInvoice[]
   customerReturns    CustomerReturn[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
@@ -136,28 +137,29 @@ model Membership {
 }
 
 model Product {
-  id                  String               @id @default(cuid())
-  organizationId      String
-  sku                 String
-  name                String
-  description         String?
-  category            String?
-  unit                String
-  purchasePrice       Decimal              @db.Decimal(12, 2)
-  salePrice           Decimal              @db.Decimal(12, 2)
-  taxRate             Decimal?             @db.Decimal(5, 2)
-  isActive            Boolean              @default(true)
-  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  inventoryBalances   InventoryBalance[]
-  inventoryMovements  InventoryMovement[]
-  salesOrderItems     SalesOrderItem[]
-  purchaseOrderItems  PurchaseOrderItem[]
-  goodsReceiptItems   GoodsReceiptItem[]
-  supplierReturnItems SupplierReturnItem[]
-  invoiceItems        InvoiceItem[]
-  customerReturnItems CustomerReturnItem[]
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                   String                @id @default(cuid())
+  organizationId       String
+  sku                  String
+  name                 String
+  description          String?
+  category             String?
+  unit                 String
+  purchasePrice        Decimal               @db.Decimal(12, 2)
+  salePrice            Decimal               @db.Decimal(12, 2)
+  taxRate              Decimal?              @db.Decimal(5, 2)
+  isActive             Boolean               @default(true)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventoryBalances    InventoryBalance[]
+  inventoryMovements   InventoryMovement[]
+  salesOrderItems      SalesOrderItem[]
+  purchaseOrderItems   PurchaseOrderItem[]
+  goodsReceiptItems    GoodsReceiptItem[]
+  supplierReturnItems  SupplierReturnItem[]
+  invoiceItems         InvoiceItem[]
+  supplierInvoiceItems SupplierInvoiceItem[]
+  customerReturnItems  CustomerReturnItem[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   @@unique([organizationId, sku])
   @@index([organizationId])
@@ -179,6 +181,7 @@ model Warehouse {
   purchaseOrders     PurchaseOrder[]
   goodsReceipts      GoodsReceipt[]
   supplierReturns    SupplierReturn[]
+  supplierInvoices   SupplierInvoice[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -263,19 +266,20 @@ model Customer {
 }
 
 model Supplier {
-  id              String           @id @default(cuid())
-  organizationId  String
-  code            String
-  name            String
-  email           String?
-  phone           String?
-  notes           String?
-  status          SupplierStatus   @default(ACTIVE)
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  purchaseOrders  PurchaseOrder[]
-  supplierReturns SupplierReturn[]
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id               String            @id @default(cuid())
+  organizationId   String
+  code             String
+  name             String
+  email            String?
+  phone            String?
+  notes            String?
+  status           SupplierStatus    @default(ACTIVE)
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders   PurchaseOrder[]
+  supplierReturns  SupplierReturn[]
+  supplierInvoices SupplierInvoice[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -326,6 +330,7 @@ model PurchaseOrder {
   items           PurchaseOrderItem[]
   goodsReceipts   GoodsReceipt[]
   supplierReturns SupplierReturn[]
+  supplierInvoice SupplierInvoice?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
@@ -501,6 +506,55 @@ model InvoiceItem {
   @@index([invoiceId])
   @@index([productId])
   @@map("invoice_items")
+}
+
+model SupplierInvoice {
+  id                    String                @id @default(cuid())
+  organizationId        String
+  purchaseOrderId       String                @unique
+  supplierId            String
+  invoiceNumber         String
+  supplierInvoiceNumber String?
+  status                InvoiceStatus         @default(ISSUED)
+  subtotal              Decimal               @db.Decimal(14, 2)
+  taxTotal              Decimal               @db.Decimal(14, 2)
+  grandTotal            Decimal               @db.Decimal(14, 2)
+  issuedAt              DateTime              @default(now())
+  organization          Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrder         PurchaseOrder         @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  supplier              Supplier              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items                 SupplierInvoiceItem[]
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  Warehouse             Warehouse?            @relation(fields: [warehouseId], references: [id])
+  warehouseId           String?
+
+  @@unique([organizationId, invoiceNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, supplierId, issuedAt])
+  @@map("supplier_invoices")
+}
+
+model SupplierInvoiceItem {
+  id                String          @id @default(cuid())
+  supplierInvoiceId String
+  productId         String
+  productSku        String
+  productName       String
+  unit              String
+  quantity          Decimal         @db.Decimal(14, 3)
+  unitCost          Decimal         @db.Decimal(12, 2)
+  taxRate           Decimal?        @db.Decimal(5, 2)
+  lineSubtotal      Decimal         @db.Decimal(14, 2)
+  lineTax           Decimal         @db.Decimal(14, 2)
+  lineTotal         Decimal         @db.Decimal(14, 2)
+  supplierInvoice   SupplierInvoice @relation(fields: [supplierInvoiceId], references: [id], onDelete: Cascade)
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt         DateTime        @default(now())
+
+  @@index([supplierInvoiceId])
+  @@index([productId])
+  @@map("supplier_invoice_items")
 }
 
 model CustomerReturn {
