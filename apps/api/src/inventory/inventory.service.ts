@@ -515,6 +515,88 @@ export class InventoryService {
     };
   }
 
+  async returnSupplierStockWithinTransaction(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    dto: {
+      productId: string;
+      warehouseId: string;
+      quantity: number | Prisma.Decimal;
+      reason?: string;
+      referenceType?: string;
+      referenceId?: string;
+    },
+  ): Promise<StockAdjustmentResponse> {
+    const [product, warehouse] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: dto.productId, organizationId },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: dto.warehouseId, organizationId },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!product || !warehouse) {
+      throw new NotFoundException('Product or warehouse not found.');
+    }
+
+    const balances = await tx.$queryRaw<LockedBalanceRow[]>`
+      SELECT "id", "onHand", "reserved"
+      FROM "inventory_balances"
+      WHERE "organizationId" = ${organizationId}
+        AND "productId" = ${dto.productId}
+        AND "warehouseId" = ${dto.warehouseId}
+      FOR UPDATE
+    `;
+    const balance = balances[0];
+
+    if (!balance) {
+      throw new NotFoundException('Inventory balance not found.');
+    }
+
+    const quantity = new Prisma.Decimal(dto.quantity);
+    const available = balance.onHand.minus(balance.reserved);
+    if (quantity.greaterThan(available)) {
+      throw new ConflictException(
+        'Insufficient available stock for supplier return.',
+      );
+    }
+
+    const updatedBalance = await tx.inventoryBalance.update({
+      where: { id: balance.id },
+      data: { onHand: balance.onHand.minus(quantity) },
+    });
+
+    const movement = await tx.inventoryMovement.create({
+      data: {
+        organizationId,
+        productId: dto.productId,
+        warehouseId: dto.warehouseId,
+        type: InventoryMovementType.SUPPLIER_RETURN,
+        quantity,
+        onHandDelta: quantity.negated(),
+        reservedDelta: 0,
+        reason: dto.reason,
+        referenceType: dto.referenceType,
+        referenceId: dto.referenceId,
+      },
+    });
+
+    return {
+      movementId: movement.id,
+      organizationId,
+      productId: dto.productId,
+      warehouseId: dto.warehouseId,
+      onHand: updatedBalance.onHand.toString(),
+      reserved: updatedBalance.reserved.toString(),
+      available: updatedBalance.onHand
+        .minus(updatedBalance.reserved)
+        .toString(),
+    };
+  }
+
   async listBalances(
     organizationId: string,
     query: ListInventoryBalancesQueryDto,
