@@ -6,6 +6,7 @@ import { CustomersModule } from './customers/customers.module';
 import { CustomerReturnsModule } from './returns/customer-returns.module';
 import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
+import { GoodsReceiptsModule } from './goods-receipts/goods-receipts.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { OrganizationsModule } from './organizations/organizations.module';
@@ -22,6 +23,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     }),
     PrismaModule,
     HealthModule,
+    GoodsReceiptsModule,
     InventoryModule,
     InvoicesModule,
     AuthModule,
