@@ -423,6 +423,98 @@ export class InventoryService {
         .toString(),
     };
   }
+
+  async receiveStockWithinTransaction(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    dto: {
+      productId: string;
+      warehouseId: string;
+      quantity: number | Prisma.Decimal;
+      reason?: string;
+      referenceType?: string;
+      referenceId?: string;
+    },
+  ): Promise<StockAdjustmentResponse> {
+    const [product, warehouse] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: dto.productId, organizationId },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: dto.warehouseId, organizationId },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!product || !warehouse) {
+      throw new NotFoundException('Product or warehouse not found.');
+    }
+
+    await tx.inventoryBalance.upsert({
+      where: {
+        organizationId_productId_warehouseId: {
+          organizationId,
+          productId: dto.productId,
+          warehouseId: dto.warehouseId,
+        },
+      },
+      create: {
+        organizationId,
+        productId: dto.productId,
+        warehouseId: dto.warehouseId,
+      },
+      update: {},
+    });
+
+    const balances = await tx.$queryRaw<LockedBalanceRow[]>`
+      SELECT "id", "onHand", "reserved"
+      FROM "inventory_balances"
+      WHERE "organizationId" = ${organizationId}
+        AND "productId" = ${dto.productId}
+        AND "warehouseId" = ${dto.warehouseId}
+      FOR UPDATE
+    `;
+    const balance = balances[0];
+
+    if (!balance) {
+      throw new ConflictException('Inventory balance could not be created.');
+    }
+
+    const quantity = new Prisma.Decimal(dto.quantity);
+    const updatedBalance = await tx.inventoryBalance.update({
+      where: { id: balance.id },
+      data: { onHand: balance.onHand.plus(quantity) },
+    });
+
+    const movement = await tx.inventoryMovement.create({
+      data: {
+        organizationId,
+        productId: dto.productId,
+        warehouseId: dto.warehouseId,
+        type: InventoryMovementType.PURCHASE_RECEIPT,
+        quantity,
+        onHandDelta: quantity,
+        reservedDelta: 0,
+        reason: dto.reason,
+        referenceType: dto.referenceType,
+        referenceId: dto.referenceId,
+      },
+    });
+
+    return {
+      movementId: movement.id,
+      organizationId,
+      productId: dto.productId,
+      warehouseId: dto.warehouseId,
+      onHand: updatedBalance.onHand.toString(),
+      reserved: updatedBalance.reserved.toString(),
+      available: updatedBalance.onHand
+        .minus(updatedBalance.reserved)
+        .toString(),
+    };
+  }
+
   async listBalances(
     organizationId: string,
     query: ListInventoryBalancesQueryDto,
