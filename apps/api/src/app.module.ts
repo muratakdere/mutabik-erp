@@ -13,6 +13,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
 import { SalesOrdersModule } from './sales-orders/sales-orders.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
+import { SupplierReturnsModule } from './supplier-returns/supplier-returns.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 
 @Module({
@@ -34,6 +35,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     PurchaseOrdersModule,
     SalesOrdersModule,
     SuppliersModule,
+    SupplierReturnsModule,
     WarehousesModule,
   ],
 })
