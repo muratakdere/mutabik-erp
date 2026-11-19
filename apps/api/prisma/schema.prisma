@@ -40,6 +40,11 @@ enum GoodsReceiptStatus {
   CANCELLED
 }
 
+enum SupplierReturnStatus {
+  COMPLETED
+  CANCELLED
+}
+
 enum SalesOrderStatus {
   DRAFT
   CONFIRMED
@@ -103,6 +108,7 @@ model Organization {
   suppliers          Supplier[]
   purchaseOrders     PurchaseOrder[]
   goodsReceipts      GoodsReceipt[]
+  supplierReturns    SupplierReturn[]
   salesOrders        SalesOrder[]
   invoices           Invoice[]
   customerReturns    CustomerReturn[]
@@ -147,6 +153,7 @@ model Product {
   salesOrderItems     SalesOrderItem[]
   purchaseOrderItems  PurchaseOrderItem[]
   goodsReceiptItems   GoodsReceiptItem[]
+  supplierReturnItems SupplierReturnItem[]
   invoiceItems        InvoiceItem[]
   customerReturnItems CustomerReturnItem[]
   createdAt           DateTime             @default(now())
@@ -171,6 +178,7 @@ model Warehouse {
   salesOrders        SalesOrder[]
   purchaseOrders     PurchaseOrder[]
   goodsReceipts      GoodsReceipt[]
+  supplierReturns    SupplierReturn[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -255,18 +263,19 @@ model Customer {
 }
 
 model Supplier {
-  id             String          @id @default(cuid())
-  organizationId String
-  code           String
-  name           String
-  email          String?
-  phone          String?
-  notes          String?
-  status         SupplierStatus  @default(ACTIVE)
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  purchaseOrders PurchaseOrder[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id              String           @id @default(cuid())
+  organizationId  String
+  code            String
+  name            String
+  email           String?
+  phone           String?
+  notes           String?
+  status          SupplierStatus   @default(ACTIVE)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders  PurchaseOrder[]
+  supplierReturns SupplierReturn[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -301,23 +310,24 @@ model SalesOrder {
 }
 
 model PurchaseOrder {
-  id             String              @id @default(cuid())
-  organizationId String
-  supplierId     String
-  warehouseId    String
-  orderNumber    String
-  status         PurchaseOrderStatus @default(DRAFT)
-  subtotal       Decimal             @db.Decimal(14, 2)
-  taxTotal       Decimal             @db.Decimal(14, 2)
-  grandTotal     Decimal             @db.Decimal(14, 2)
-  notes          String?
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  supplier       Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  warehouse      Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  items          PurchaseOrderItem[]
-  goodsReceipts  GoodsReceipt[]
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  id              String              @id @default(cuid())
+  organizationId  String
+  supplierId      String
+  warehouseId     String
+  orderNumber     String
+  status          PurchaseOrderStatus @default(DRAFT)
+  subtotal        Decimal             @db.Decimal(14, 2)
+  taxTotal        Decimal             @db.Decimal(14, 2)
+  grandTotal      Decimal             @db.Decimal(14, 2)
+  notes           String?
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier        Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  warehouse       Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  items           PurchaseOrderItem[]
+  goodsReceipts   GoodsReceipt[]
+  supplierReturns SupplierReturn[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   @@unique([organizationId, orderNumber])
   @@index([organizationId, status])
@@ -326,23 +336,24 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderItem {
-  id                String             @id @default(cuid())
-  purchaseOrderId   String
-  productId         String
-  productSku        String
-  productName       String
-  unit              String
-  quantity          Decimal            @db.Decimal(14, 3)
-  receivedQuantity  Decimal            @default(0) @db.Decimal(14, 3)
-  unitCost          Decimal            @db.Decimal(12, 2)
-  taxRate           Decimal?           @db.Decimal(5, 2)
-  lineSubtotal      Decimal            @db.Decimal(14, 2)
-  lineTax           Decimal            @db.Decimal(14, 2)
-  lineTotal         Decimal            @db.Decimal(14, 2)
-  purchaseOrder     PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  product           Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
-  goodsReceiptItems GoodsReceiptItem[]
-  createdAt         DateTime           @default(now())
+  id                  String               @id @default(cuid())
+  purchaseOrderId     String
+  productId           String
+  productSku          String
+  productName         String
+  unit                String
+  quantity            Decimal              @db.Decimal(14, 3)
+  receivedQuantity    Decimal              @default(0) @db.Decimal(14, 3)
+  unitCost            Decimal              @db.Decimal(12, 2)
+  taxRate             Decimal?             @db.Decimal(5, 2)
+  lineSubtotal        Decimal              @db.Decimal(14, 2)
+  lineTax             Decimal              @db.Decimal(14, 2)
+  lineTotal           Decimal              @db.Decimal(14, 2)
+  purchaseOrder       PurchaseOrder        @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product             Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+  goodsReceiptItems   GoodsReceiptItem[]
+  supplierReturnItems SupplierReturnItem[]
+  createdAt           DateTime             @default(now())
 
   @@index([purchaseOrderId])
   @@index([productId])
@@ -385,6 +396,46 @@ model GoodsReceiptItem {
   @@index([purchaseOrderItemId])
   @@index([productId])
   @@map("goods_receipt_items")
+}
+
+model SupplierReturn {
+  id              String               @id @default(cuid())
+  organizationId  String
+  purchaseOrderId String
+  supplierId      String
+  warehouseId     String
+  returnNumber    String
+  status          SupplierReturnStatus @default(COMPLETED)
+  reason          String?
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrder   PurchaseOrder        @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  supplier        Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  warehouse       Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  items           SupplierReturnItem[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@unique([organizationId, returnNumber])
+  @@index([organizationId, purchaseOrderId, createdAt])
+  @@index([organizationId, status])
+  @@map("supplier_returns")
+}
+
+model SupplierReturnItem {
+  id                  String            @id @default(cuid())
+  supplierReturnId    String
+  purchaseOrderItemId String
+  productId           String
+  quantity            Decimal           @db.Decimal(14, 3)
+  supplierReturn      SupplierReturn    @relation(fields: [supplierReturnId], references: [id], onDelete: Cascade)
+  purchaseOrderItem   PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Restrict)
+  product             Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt           DateTime          @default(now())
+
+  @@index([supplierReturnId])
+  @@index([purchaseOrderItemId])
+  @@index([productId])
+  @@map("supplier_return_items")
 }
 
 model SalesOrderItem {
