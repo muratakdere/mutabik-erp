@@ -1,4 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -14,6 +17,8 @@ export class SuppliersController {
   constructor(private readonly suppliersService: SuppliersService) {}
 
   @Post()
+  @RequirePermissions(PERMISSIONS.SUPPLIER_CREATE)
+  @UseGuards(PermissionsGuard)
   create(
     @CurrentOrganization() organization: OrganizationContext,
     @Body() dto: CreateSupplierDto,
@@ -22,6 +27,8 @@ export class SuppliersController {
   }
 
   @Get()
+  @RequirePermissions(PERMISSIONS.SUPPLIER_READ)
+  @UseGuards(PermissionsGuard)
   list(
     @CurrentOrganization() organization: OrganizationContext,
   ): Promise<SupplierResponse[]> {
@@ -29,6 +36,8 @@ export class SuppliersController {
   }
 
   @Patch(':id')
+  @RequirePermissions(PERMISSIONS.SUPPLIER_UPDATE)
+  @UseGuards(PermissionsGuard)
   update(
     @Param('id') supplierId: string,
     @CurrentOrganization() organization: OrganizationContext,
