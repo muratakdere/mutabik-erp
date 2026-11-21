@@ -23,6 +23,8 @@ export class SalesOrdersController {
     return this.salesOrdersService.shipOrder(organization.id, orderId);
   }
   @Patch(':id/confirm')
+  @RequirePermissions(PERMISSIONS.SALES_APPROVE)
+  @UseGuards(PermissionsGuard)
   confirm(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
