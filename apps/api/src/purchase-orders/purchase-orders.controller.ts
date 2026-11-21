@@ -1,5 +1,10 @@
 import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import {
+  PERMISSIONS,
+} from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
@@ -13,6 +18,8 @@ export class PurchaseOrdersController {
   constructor(private readonly purchaseOrdersService: PurchaseOrdersService) {}
 
   @Patch(':id/approve')
+  @RequirePermissions(PERMISSIONS.PURCHASE_APPROVE)
+  @UseGuards(PermissionsGuard)
   approve(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
