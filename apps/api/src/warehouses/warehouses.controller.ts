@@ -1,4 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -14,6 +17,8 @@ export class WarehousesController {
   constructor(private readonly warehousesService: WarehousesService) {}
 
   @Post()
+  @RequirePermissions(PERMISSIONS.WAREHOUSE_CREATE)
+  @UseGuards(PermissionsGuard)
   create(
     @CurrentOrganization() organization: OrganizationContext,
     @Body() dto: CreateWarehouseDto,
@@ -22,6 +27,8 @@ export class WarehousesController {
   }
 
   @Patch(':id')
+  @RequirePermissions(PERMISSIONS.WAREHOUSE_UPDATE)
+  @UseGuards(PermissionsGuard)
   update(
     @Param('id') warehouseId: string,
     @CurrentOrganization() organization: OrganizationContext,
@@ -34,6 +41,8 @@ export class WarehousesController {
     );
   }
   @Get()
+  @RequirePermissions(PERMISSIONS.WAREHOUSE_READ)
+  @UseGuards(PermissionsGuard)
   list(
     @CurrentOrganization() organization: OrganizationContext,
   ): Promise<WarehouseResponse[]> {
