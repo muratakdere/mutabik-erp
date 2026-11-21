@@ -1,4 +1,7 @@
 import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -13,6 +16,8 @@ export class GoodsReceiptsController {
   constructor(private readonly goodsReceiptsService: GoodsReceiptsService) {}
 
   @Post(':id/receipts')
+  @RequirePermissions(PERMISSIONS.INVENTORY_ADJUST)
+  @UseGuards(PermissionsGuard)
   create(
     @Param('id') purchaseOrderId: string,
     @CurrentOrganization() organization: OrganizationContext,
