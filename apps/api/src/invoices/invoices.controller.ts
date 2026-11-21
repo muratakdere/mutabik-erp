@@ -1,4 +1,7 @@
 import { Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -12,6 +15,8 @@ export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
   @Post(':id/invoice')
+  @RequirePermissions(PERMISSIONS.SALES_APPROVE)
+  @UseGuards(PermissionsGuard)
   createFromSalesOrder(
     @Param('id') salesOrderId: string,
     @CurrentOrganization() organization: OrganizationContext,
