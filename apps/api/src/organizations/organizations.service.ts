@@ -9,6 +9,7 @@ import { PrismaService } from '../common/database/prisma.service';
 import { OrganizationSummary } from './types/organization-summary.type';
 import { OrganizationMemberResponse } from './types/organization-member-response.type';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
+import { UpdateMemberStatusDto } from './dto/update-member-status.dto';
 
 @Injectable()
 export class OrganizationsService {
@@ -112,6 +113,58 @@ export class OrganizationsService {
       const updatedMembership = await tx.membership.update({
         where: { id: membership.id },
         data: { role: dto.role },
+        include: { user: true },
+      });
+
+      return this.toMemberResponse(updatedMembership);
+    });
+  }
+
+  async updateMemberStatus(
+    organizationId: string,
+    membershipId: string,
+    actorUserId: string,
+    actorRole: RoleKey,
+    dto: UpdateMemberStatusDto,
+  ): Promise<OrganizationMemberResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const membership = await tx.membership.findFirst({
+        where: { id: membershipId, organizationId },
+        include: { user: true },
+      });
+
+      if (!membership) {
+        throw new NotFoundException('Organization membership not found.');
+      }
+      if (membership.userId === actorUserId) {
+        throw new BadRequestException('You cannot change your own status.');
+      }
+      if (membership.role === RoleKey.OWNER && actorRole !== RoleKey.OWNER) {
+        throw new ForbiddenException('Only an owner can change an owner status.');
+      }
+
+      if (
+        membership.role === RoleKey.OWNER &&
+        dto.status === MembershipStatus.SUSPENDED
+      ) {
+        const ownerCount = await tx.membership.count({
+          where: {
+            organizationId,
+            role: RoleKey.OWNER,
+            status: MembershipStatus.ACTIVE,
+          },
+        });
+
+        if (ownerCount <= 1) {
+          throw new BadRequestException(
+            'An organization must have at least one active owner.',
+          );
+        }
+      }
+
+      const updatedMembership = await tx.membership.update({
+        where: { id: membership.id },
+        data: { status: dto.status },
         include: { user: true },
       });
 

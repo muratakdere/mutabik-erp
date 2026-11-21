@@ -124,4 +124,52 @@ describe('OrganizationsService', () => {
       ),
     ).rejects.toThrow('at least one active owner');
   });
+
+  it('suspends another member', async () => {
+    const tx = {
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'membership_2',
+          userId: 'user_2',
+          role: RoleKey.VIEWER,
+          status: MembershipStatus.ACTIVE,
+          user: {
+            id: 'user_2',
+            email: 'viewer@mutabik.test',
+            firstName: 'Test',
+            lastName: 'User',
+          },
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 'membership_2',
+          role: RoleKey.VIEWER,
+          status: MembershipStatus.SUSPENDED,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          user: {
+            id: 'user_2',
+            email: 'viewer@mutabik.test',
+            firstName: 'Test',
+            lastName: 'User',
+          },
+        }),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    } as unknown as PrismaService;
+    const service = new OrganizationsService(prisma);
+
+    await expect(
+      service.updateMemberStatus(
+        'org_1',
+        'membership_2',
+        'owner_1',
+        RoleKey.OWNER,
+        { status: MembershipStatus.SUSPENDED },
+      ),
+    ).resolves.toMatchObject({
+      membershipId: 'membership_2',
+      status: MembershipStatus.SUSPENDED,
+    });
+  });
 });

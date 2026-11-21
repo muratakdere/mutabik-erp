@@ -12,6 +12,7 @@ import { OrganizationContext } from './types/organization-context.type';
 import { OrganizationSummary } from './types/organization-summary.type';
 import { OrganizationMemberResponse } from './types/organization-member-response.type';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
+import { UpdateMemberStatusDto } from './dto/update-member-status.dto';
 
 @Controller('organizations')
 export class OrganizationsController {
@@ -50,6 +51,24 @@ export class OrganizationsController {
     @Body() dto: UpdateMemberRoleDto,
   ): Promise<OrganizationMemberResponse> {
     return this.organizationsService.updateMemberRole(
+      organization.id,
+      membershipId,
+      user.id,
+      organization.role,
+      dto,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  @Patch('members/:membershipId/status')
+  updateMemberStatus(
+    @Param('membershipId') membershipId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentOrganization() organization: OrganizationContext,
+    @Body() dto: UpdateMemberStatusDto,
+  ): Promise<OrganizationMemberResponse> {
+    return this.organizationsService.updateMemberStatus(
       organization.id,
       membershipId,
       user.id,
