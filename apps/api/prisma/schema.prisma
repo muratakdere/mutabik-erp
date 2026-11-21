@@ -140,6 +140,7 @@ model Membership {
 model RefreshToken {
   id                String        @id @default(cuid())
   userId            String
+  familyId          String
   tokenHash         String        @unique
   expiresAt         DateTime
   revokedAt         DateTime?
@@ -153,6 +154,7 @@ model RefreshToken {
   replacedFromToken RefreshToken? @relation("RefreshTokenRotation")
 
   @@index([userId])
+  @@index([familyId])
   @@index([expiresAt])
   @@index([revokedAt])
   @@map("refresh_tokens")

@@ -210,10 +210,12 @@ describe('AuthService', () => {
         findUnique: jest.fn().mockResolvedValue({
           id: 'refresh_1',
           userId: 'user_1',
+          familyId: 'family_1',
           revokedAt: new Date(),
           expiresAt: new Date(Date.now() + 60_000),
           user: { status: 'ACTIVE' },
         }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
     const prisma = {

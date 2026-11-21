@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, RoleKey } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -126,6 +127,7 @@ export class AuthService {
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
+        familyId: randomUUID(),
         tokenHash: refreshTokenHash,
         expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
         userAgent: metadata.userAgent,
@@ -177,11 +179,18 @@ export class AuthService {
 
       if (
         !storedToken ||
-        storedToken.revokedAt ||
         storedToken.expiresAt <= new Date() ||
         storedToken.user.status !== 'ACTIVE'
       ) {
         throw new UnauthorizedException('Invalid refresh token.');
+      }
+
+      if (storedToken.revokedAt) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: storedToken.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        throw new UnauthorizedException('Refresh token reuse detected.');
       }
 
       const nextRefreshToken = this.tokenService.createRefreshToken();
@@ -190,6 +199,7 @@ export class AuthService {
       const nextTokenRecord = await tx.refreshToken.create({
         data: {
           userId: storedToken.userId,
+          familyId: storedToken.familyId,
           tokenHash: nextRefreshTokenHash,
           expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
           userAgent: metadata.userAgent,
