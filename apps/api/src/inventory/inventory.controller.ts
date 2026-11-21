@@ -1,4 +1,7 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -21,6 +24,8 @@ export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
   @Get('balances')
+  @RequirePermissions(PERMISSIONS.INVENTORY_READ)
+  @UseGuards(PermissionsGuard)
   listBalances(
     @CurrentOrganization() organization: OrganizationContext,
     @Query() query: ListInventoryBalancesQueryDto,
@@ -29,6 +34,8 @@ export class InventoryController {
   }
 
   @Get('movements')
+  @RequirePermissions(PERMISSIONS.INVENTORY_READ)
+  @UseGuards(PermissionsGuard)
   listMovements(
     @CurrentOrganization() organization: OrganizationContext,
     @Query() query: ListInventoryMovementsQueryDto,
@@ -37,6 +44,8 @@ export class InventoryController {
   }
 
   @Post('reservations')
+  @RequirePermissions(PERMISSIONS.INVENTORY_ADJUST)
+  @UseGuards(PermissionsGuard)
   changeReservation(
     @CurrentOrganization() organization: OrganizationContext,
     @Body() dto: ChangeReservationDto,
@@ -45,6 +54,8 @@ export class InventoryController {
   }
 
   @Post('adjustments')
+  @RequirePermissions(PERMISSIONS.INVENTORY_ADJUST)
+  @UseGuards(PermissionsGuard)
   adjustStock(
     @CurrentOrganization() organization: OrganizationContext,
     @Body() dto: AdjustStockDto,
