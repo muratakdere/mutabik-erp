@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash, randomBytes } from 'node:crypto';
 import { JwtPayload, sign, verify } from 'jsonwebtoken';
 
 export interface AccessTokenPayload extends JwtPayload {
@@ -16,6 +17,14 @@ export class TokenService {
       'local-development-only-secret';
 
     return sign({ sub: userId }, secret, { expiresIn: '15m' });
+  }
+
+  createRefreshToken(): string {
+    return randomBytes(48).toString('base64url');
+  }
+
+  hashRefreshToken(refreshToken: string): string {
+    return createHash('sha256').update(refreshToken).digest('hex');
   }
 
   verifyAccessToken(token: string): AccessTokenPayload {
