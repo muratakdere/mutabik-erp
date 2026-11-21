@@ -1,0 +1,75 @@
+import { RoleKey } from '@prisma/client';
+
+export const PERMISSIONS = {
+  PRODUCT_READ: 'product.read',
+  PRODUCT_CREATE: 'product.create',
+  PRODUCT_UPDATE: 'product.update',
+  INVENTORY_READ: 'inventory.read',
+  INVENTORY_ADJUST: 'inventory.adjust',
+  SALES_READ: 'sales.read',
+  SALES_CREATE: 'sales.create',
+  SALES_APPROVE: 'sales.approve',
+  PURCHASE_READ: 'purchase.read',
+  PURCHASE_CREATE: 'purchase.create',
+  PURCHASE_APPROVE: 'purchase.approve',
+  SUPPLIER_INVOICE_CREATE: 'supplier-invoice.create',
+  REPORTS_READ: 'reports.read',
+  USERS_MANAGE: 'users.manage',
+} as const;
+
+export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+
+export const ROLE_PERMISSIONS: Record<RoleKey, readonly Permission[]> = {
+  [RoleKey.OWNER]: Object.values(PERMISSIONS),
+  [RoleKey.ADMIN]: Object.values(PERMISSIONS),
+  [RoleKey.SALES_MANAGER]: [
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.SALES_READ,
+    PERMISSIONS.SALES_CREATE,
+    PERMISSIONS.SALES_APPROVE,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.REPORTS_READ,
+  ],
+  [RoleKey.SALES_REP]: [
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.SALES_READ,
+    PERMISSIONS.SALES_CREATE,
+    PERMISSIONS.INVENTORY_READ,
+  ],
+  [RoleKey.PURCHASE_MANAGER]: [
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.PURCHASE_READ,
+    PERMISSIONS.PURCHASE_CREATE,
+    PERMISSIONS.PURCHASE_APPROVE,
+    PERMISSIONS.SUPPLIER_INVOICE_CREATE,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.REPORTS_READ,
+  ],
+  [RoleKey.WAREHOUSE_MANAGER]: [
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.INVENTORY_ADJUST,
+    PERMISSIONS.PURCHASE_READ,
+    PERMISSIONS.SALES_READ,
+  ],
+  [RoleKey.ACCOUNTANT]: [
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.SALES_READ,
+    PERMISSIONS.PURCHASE_READ,
+    PERMISSIONS.REPORTS_READ,
+  ],
+  [RoleKey.VIEWER]: [
+    PERMISSIONS.PRODUCT_READ,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.SALES_READ,
+    PERMISSIONS.PURCHASE_READ,
+    PERMISSIONS.REPORTS_READ,
+  ],
+};
+
+export function roleHasPermission(
+  role: RoleKey,
+  permission: Permission,
+): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
