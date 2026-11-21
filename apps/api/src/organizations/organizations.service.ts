@@ -1,8 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import { MembershipStatus, OrganizationStatus } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { MembershipStatus, OrganizationStatus, RoleKey } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { OrganizationSummary } from './types/organization-summary.type';
 import { OrganizationMemberResponse } from './types/organization-member-response.type';
+import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
 
 @Injectable()
 export class OrganizationsService {
@@ -58,7 +64,74 @@ export class OrganizationsService {
       },
     });
 
-    return memberships.map((membership) => ({
+    return memberships.map((membership) => this.toMemberResponse(membership));
+  }
+
+  async updateMemberRole(
+    organizationId: string,
+    membershipId: string,
+    actorUserId: string,
+    actorRole: RoleKey,
+    dto: UpdateMemberRoleDto,
+  ): Promise<OrganizationMemberResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const membership = await tx.membership.findFirst({
+        where: { id: membershipId, organizationId },
+        include: { user: true },
+      });
+
+      if (!membership) {
+        throw new NotFoundException('Organization membership not found.');
+      }
+      if (membership.userId === actorUserId) {
+        throw new BadRequestException('You cannot change your own role.');
+      }
+      if (membership.role === RoleKey.OWNER && actorRole !== RoleKey.OWNER) {
+        throw new ForbiddenException('Only an owner can change an owner role.');
+      }
+      if (dto.role === RoleKey.OWNER && actorRole !== RoleKey.OWNER) {
+        throw new ForbiddenException('Only an owner can assign the owner role.');
+      }
+
+      if (membership.role === RoleKey.OWNER && dto.role !== RoleKey.OWNER) {
+        const ownerCount = await tx.membership.count({
+          where: {
+            organizationId,
+            role: RoleKey.OWNER,
+            status: MembershipStatus.ACTIVE,
+          },
+        });
+
+        if (ownerCount <= 1) {
+          throw new BadRequestException(
+            'An organization must have at least one active owner.',
+          );
+        }
+      }
+
+      const updatedMembership = await tx.membership.update({
+        where: { id: membership.id },
+        data: { role: dto.role },
+        include: { user: true },
+      });
+
+      return this.toMemberResponse(updatedMembership);
+    });
+  }
+
+  private toMemberResponse(membership: {
+    id: string;
+    role: RoleKey;
+    status: MembershipStatus;
+    createdAt: Date;
+    user: {
+      id: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+    };
+  }): OrganizationMemberResponse {
+    return {
       membershipId: membership.id,
       userId: membership.user.id,
       email: membership.user.email,
@@ -67,6 +140,6 @@ export class OrganizationsService {
       role: membership.role,
       status: membership.status,
       joinedAt: membership.createdAt.toISOString(),
-    }));
+    };
   }
 }

@@ -40,4 +40,88 @@ describe('OrganizationsService', () => {
       expect.objectContaining({ where: { organizationId: 'org_1' } }),
     );
   });
+
+  it('updates another member role within the same organization', async () => {
+    const tx = {
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'membership_2',
+          organizationId: 'org_1',
+          userId: 'user_2',
+          role: RoleKey.VIEWER,
+          status: MembershipStatus.ACTIVE,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          user: {
+            id: 'user_2',
+            email: 'viewer@mutabik.test',
+            firstName: 'Test',
+            lastName: 'User',
+          },
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 'membership_2',
+          role: RoleKey.SALES_MANAGER,
+          status: MembershipStatus.ACTIVE,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          user: {
+            id: 'user_2',
+            email: 'viewer@mutabik.test',
+            firstName: 'Test',
+            lastName: 'User',
+          },
+        }),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    } as unknown as PrismaService;
+    const service = new OrganizationsService(prisma);
+
+    await expect(
+      service.updateMemberRole(
+        'org_1',
+        'membership_2',
+        'owner_1',
+        RoleKey.OWNER,
+        { role: RoleKey.SALES_MANAGER },
+      ),
+    ).resolves.toMatchObject({
+      membershipId: 'membership_2',
+      role: RoleKey.SALES_MANAGER,
+    });
+  });
+
+  it('prevents removing the last active owner', async () => {
+    const tx = {
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'membership_owner',
+          userId: 'owner_2',
+          role: RoleKey.OWNER,
+          status: MembershipStatus.ACTIVE,
+          user: {
+            id: 'owner_2',
+            email: 'owner@mutabik.test',
+            firstName: 'Owner',
+            lastName: 'User',
+          },
+        }),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    } as unknown as PrismaService;
+    const service = new OrganizationsService(prisma);
+
+    await expect(
+      service.updateMemberRole(
+        'org_1',
+        'membership_owner',
+        'owner_1',
+        RoleKey.OWNER,
+        { role: RoleKey.ADMIN },
+      ),
+    ).rejects.toThrow('at least one active owner');
+  });
 });

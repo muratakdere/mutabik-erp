@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
 import { PERMISSIONS } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
@@ -11,6 +11,7 @@ import { OrganizationsService } from './organizations.service';
 import { OrganizationContext } from './types/organization-context.type';
 import { OrganizationSummary } from './types/organization-summary.type';
 import { OrganizationMemberResponse } from './types/organization-member-response.type';
+import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
 
 @Controller('organizations')
 export class OrganizationsController {
@@ -37,5 +38,23 @@ export class OrganizationsController {
     @CurrentOrganization() organization: OrganizationContext,
   ): Promise<OrganizationMemberResponse[]> {
     return this.organizationsService.listMembers(organization.id);
+  }
+
+  @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  @Patch('members/:membershipId/role')
+  updateMemberRole(
+    @Param('membershipId') membershipId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentOrganization() organization: OrganizationContext,
+    @Body() dto: UpdateMemberRoleDto,
+  ): Promise<OrganizationMemberResponse> {
+    return this.organizationsService.updateMemberRole(
+      organization.id,
+      membershipId,
+      user.id,
+      organization.role,
+      dto,
+    );
   }
 }
