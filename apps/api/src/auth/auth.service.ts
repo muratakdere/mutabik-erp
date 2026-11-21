@@ -13,6 +13,15 @@ import { RegisterResponse } from './types/register-response.type';
 import { TokenService } from './token.service';
 import { AuthenticatedUser } from './types/authenticated-user.type';
 
+export interface LoginMetadata {
+  userAgent?: string;
+  ipAddress?: string;
+}
+
+export type LoginResult = LoginResponse & {
+  refreshToken: string;
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -77,7 +86,10 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginDto): Promise<LoginResponse> {
+  async login(
+    dto: LoginDto,
+    metadata: LoginMetadata = {},
+  ): Promise<LoginResult> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
       include: {
@@ -105,9 +117,22 @@ export class AuthService {
     }
 
     const accessToken = this.tokenService.createAccessToken(user.id);
+    const refreshToken = this.tokenService.createRefreshToken();
+    const refreshTokenHash = this.tokenService.hashRefreshToken(refreshToken);
+
+    await this.prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: refreshTokenHash,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        userAgent: metadata.userAgent,
+        ipAddress: metadata.ipAddress,
+      },
+    });
 
     return {
       accessToken,
+      refreshToken,
       user: {
         id: user.id,
         email: user.email,

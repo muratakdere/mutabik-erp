@@ -110,9 +110,14 @@ describe('AuthService', () => {
         },
       ],
     };
-    const tokenService = { createAccessToken: jest.fn().mockReturnValue('access-token') };
+    const tokenService = {
+      createAccessToken: jest.fn().mockReturnValue('access-token'),
+      createRefreshToken: jest.fn().mockReturnValue('refresh-token'),
+      hashRefreshToken: jest.fn().mockReturnValue('refresh-token-hash'),
+    };
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(user) },
+      refreshToken: { create: jest.fn().mockResolvedValue({ id: 'token_1' }) },
     };
     const passwordService = { verify: jest.fn().mockResolvedValue(true) };
     const service = new AuthService(
@@ -127,6 +132,16 @@ describe('AuthService', () => {
     });
 
     expect(tokenService.createAccessToken).toHaveBeenCalledWith('user_1');
+    expect(tokenService.createRefreshToken).toHaveBeenCalledTimes(1);
+    expect(tokenService.hashRefreshToken).toHaveBeenCalledWith('refresh-token');
+    expect(prisma.refreshToken.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user_1',
+          tokenHash: 'refresh-token-hash',
+        }),
+      }),
+    );
     expect(result.accessToken).toBe('access-token');
     expect(result.memberships[0].organizationSlug).toBe('mutabik-demo');
   });
