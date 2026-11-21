@@ -1,4 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -16,6 +19,8 @@ export class CatalogController {
   constructor(private readonly catalogService: CatalogService) {}
 
   @Post()
+  @RequirePermissions(PERMISSIONS.PRODUCT_CREATE)
+  @UseGuards(PermissionsGuard)
   create(
     @CurrentOrganization() organization: OrganizationContext,
     @Body() dto: CreateProductDto,
@@ -24,6 +29,8 @@ export class CatalogController {
   }
 
   @Patch(':id')
+  @RequirePermissions(PERMISSIONS.PRODUCT_UPDATE)
+  @UseGuards(PermissionsGuard)
   update(
     @Param('id') productId: string,
     @CurrentOrganization() organization: OrganizationContext,
@@ -33,6 +40,8 @@ export class CatalogController {
   }
 
   @Get()
+  @RequirePermissions(PERMISSIONS.PRODUCT_READ)
+  @UseGuards(PermissionsGuard)
   list(
     @CurrentOrganization() organization: OrganizationContext,
     @Query() query: ListProductsQueryDto,
