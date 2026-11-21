@@ -12,6 +12,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { REFRESH_TOKEN_COOKIE_NAME } from './auth.constants';
+import { OriginGuard } from './origin.guard';
 import { CurrentUser } from './current-user.decorator';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -49,6 +50,7 @@ export class AuthController {
 
   @Post('refresh')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(OriginGuard)
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -72,6 +74,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @UseGuards(OriginGuard)
   async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE_NAME] as
       | string

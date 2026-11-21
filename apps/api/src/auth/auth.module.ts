@@ -4,10 +4,11 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
+import { OriginGuard } from './origin.guard';
 
 @Module({
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, PasswordService, TokenService],
-  exports: [JwtAuthGuard, TokenService],
+  providers: [AuthService, JwtAuthGuard, OriginGuard, PasswordService, TokenService],
+  exports: [JwtAuthGuard, OriginGuard, TokenService],
 })
 export class AuthModule {}
