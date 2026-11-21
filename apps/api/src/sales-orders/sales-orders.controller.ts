@@ -16,6 +16,8 @@ export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
 
   @Patch(':id/ship')
+  @RequirePermissions(PERMISSIONS.SALES_APPROVE)
+  @UseGuards(PermissionsGuard)
   ship(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
