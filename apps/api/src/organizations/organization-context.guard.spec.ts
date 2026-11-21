@@ -1,4 +1,5 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { RoleKey } from '@prisma/client';
 import { OrganizationContextGuard } from './organization-context.guard';
 import { PrismaService } from '../common/database/prisma.service';
 
@@ -20,6 +21,7 @@ describe('OrganizationContextGuard', () => {
             name: 'Mutabik Demo',
             slug: 'mutabik-demo',
           },
+          role: RoleKey.PURCHASE_MANAGER,
         }),
       },
     } as unknown as PrismaService;
@@ -34,6 +36,7 @@ describe('OrganizationContextGuard', () => {
       id: 'org_1',
       name: 'Mutabik Demo',
       slug: 'mutabik-demo',
+      role: RoleKey.PURCHASE_MANAGER,
     });
     expect(prisma.membership.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({

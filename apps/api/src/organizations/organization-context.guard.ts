@@ -41,6 +41,7 @@ export class OrganizationContextGuard implements CanActivate {
         organization: { status: OrganizationStatus.ACTIVE },
       },
       select: {
+        role: true,
         organization: {
           select: {
             id: true,
@@ -57,7 +58,10 @@ export class OrganizationContextGuard implements CanActivate {
       );
     }
 
-    request.organization = membership.organization;
+    request.organization = {
+      ...membership.organization,
+      role: membership.role,
+    };
     return true;
   }
 }
