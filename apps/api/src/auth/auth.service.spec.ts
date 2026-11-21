@@ -160,6 +160,78 @@ describe('AuthService', () => {
       service.login({ email: registerDto.email, password: registerDto.password }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
+
+  it('rotates a valid refresh token inside a transaction', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'refresh_1' }]),
+      refreshToken: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'refresh_1',
+          userId: 'user_1',
+          revokedAt: null,
+          expiresAt: new Date(Date.now() + 60_000),
+          user: { status: 'ACTIVE' },
+        }),
+        create: jest.fn().mockResolvedValue({ id: 'refresh_2' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    };
+    const tokenService = {
+      hashRefreshToken: jest.fn().mockReturnValue('old-hash'),
+      createRefreshToken: jest.fn().mockReturnValue('new-refresh-token'),
+      createAccessToken: jest.fn().mockReturnValue('new-access-token'),
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      tokenService as never,
+    );
+
+    await expect(service.refresh('old-refresh-token')).resolves.toEqual({
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+    });
+    expect(tx.refreshToken.update).toHaveBeenCalledWith({
+      where: { id: 'refresh_1' },
+      data: expect.objectContaining({
+        revokedAt: expect.any(Date),
+        replacedByTokenId: 'refresh_2',
+      }),
+    });
+  });
+
+  it('rejects a revoked refresh token', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'refresh_1' }]),
+      refreshToken: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'refresh_1',
+          userId: 'user_1',
+          revokedAt: new Date(),
+          expiresAt: new Date(Date.now() + 60_000),
+          user: { status: 'ACTIVE' },
+        }),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      {
+        hashRefreshToken: jest.fn().mockReturnValue('old-hash'),
+      } as never,
+    );
+
+    await expect(service.refresh('old-refresh-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
   it('maps unique constraint errors to conflict responses', async () => {
     const uniqueError = new Prisma.PrismaClientKnownRequestError(
       'Unique constraint failed',

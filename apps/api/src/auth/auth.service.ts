@@ -12,6 +12,9 @@ import { LoginResponse } from './types/login-response.type';
 import { RegisterResponse } from './types/register-response.type';
 import { TokenService } from './token.service';
 import { AuthenticatedUser } from './types/authenticated-user.type';
+import {
+  REFRESH_TOKEN_TTL_MS,
+} from './auth.constants';
 
 export interface LoginMetadata {
   userAgent?: string;
@@ -124,7 +127,7 @@ export class AuthService {
       data: {
         userId: user.id,
         tokenHash: refreshTokenHash,
-        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
         userAgent: metadata.userAgent,
         ipAddress: metadata.ipAddress,
       },
@@ -147,6 +150,66 @@ export class AuthService {
         role: membership.role,
       })),
     };
+  }
+
+  async refresh(
+    refreshToken: string,
+    metadata: LoginMetadata = {},
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    const refreshTokenHash = this.tokenService.hashRefreshToken(refreshToken);
+
+    return this.prisma.$transaction(async (tx) => {
+      const lockedTokens = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "refresh_tokens"
+        WHERE "tokenHash" = ${refreshTokenHash}
+        FOR UPDATE
+      `;
+
+      if (lockedTokens.length === 0) {
+        throw new UnauthorizedException('Invalid refresh token.');
+      }
+
+      const storedToken = await tx.refreshToken.findUnique({
+        where: { tokenHash: refreshTokenHash },
+        include: { user: true },
+      });
+
+      if (
+        !storedToken ||
+        storedToken.revokedAt ||
+        storedToken.expiresAt <= new Date() ||
+        storedToken.user.status !== 'ACTIVE'
+      ) {
+        throw new UnauthorizedException('Invalid refresh token.');
+      }
+
+      const nextRefreshToken = this.tokenService.createRefreshToken();
+      const nextRefreshTokenHash =
+        this.tokenService.hashRefreshToken(nextRefreshToken);
+      const nextTokenRecord = await tx.refreshToken.create({
+        data: {
+          userId: storedToken.userId,
+          tokenHash: nextRefreshTokenHash,
+          expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+          userAgent: metadata.userAgent,
+          ipAddress: metadata.ipAddress,
+        },
+      });
+
+      await tx.refreshToken.update({
+        where: { id: storedToken.id },
+        data: {
+          revokedAt: new Date(),
+          replacedByTokenId: nextTokenRecord.id,
+        },
+      });
+
+      return {
+        accessToken: this.tokenService.createAccessToken(storedToken.userId),
+        refreshToken: nextRefreshToken,
+      };
+    });
   }
 
   async getCurrentUser(user: AuthenticatedUser): Promise<LoginResponse['user']> {

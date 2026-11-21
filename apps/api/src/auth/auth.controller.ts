@@ -1,6 +1,16 @@
-import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { REFRESH_TOKEN_COOKIE_NAME } from './auth.constants';
 import { CurrentUser } from './current-user.decorator';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -29,15 +39,42 @@ export class AuthController {
       ipAddress: request.ip,
     });
 
-    response.cookie('refresh_token', refreshToken, {
+    this.setRefreshTokenCookie(response, refreshToken);
+
+    return loginResponse;
+  }
+
+  @Post('refresh')
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ accessToken: string }> {
+    const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE_NAME] as
+      | string
+      | undefined;
+
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token is required.');
+    }
+
+    const tokenResponse = await this.authService.refresh(refreshToken, {
+      userAgent: request.get('user-agent'),
+      ipAddress: request.ip,
+    });
+
+    this.setRefreshTokenCookie(response, tokenResponse.refreshToken);
+
+    return { accessToken: tokenResponse.accessToken };
+  }
+
+  private setRefreshTokenCookie(response: Response, refreshToken: string) {
+    response.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/api/auth',
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
-
-    return loginResponse;
   }
 
   @UseGuards(JwtAuthGuard)
