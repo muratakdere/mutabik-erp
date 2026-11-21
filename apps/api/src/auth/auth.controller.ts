@@ -67,6 +67,23 @@ export class AuthController {
     return { accessToken: tokenResponse.accessToken };
   }
 
+  @Post('logout')
+  async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE_NAME] as
+      | string
+      | undefined;
+
+    await this.authService.logout(refreshToken);
+    response.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/api/auth',
+    });
+
+    return { message: 'Logged out successfully.' };
+  }
+
   private setRefreshTokenCookie(response: Response, refreshToken: string) {
     response.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
       httpOnly: true,

@@ -232,6 +232,29 @@ describe('AuthService', () => {
     );
   });
 
+  it('revokes the current refresh token on logout', async () => {
+    const prisma = {
+      refreshToken: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const tokenService = {
+      hashRefreshToken: jest.fn().mockReturnValue('refresh-hash'),
+    };
+    const service = new AuthService(
+      prisma as never,
+      {} as never,
+      tokenService as never,
+    );
+
+    await service.logout('refresh-token');
+
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { tokenHash: 'refresh-hash', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
   it('maps unique constraint errors to conflict responses', async () => {
     const uniqueError = new Prisma.PrismaClientKnownRequestError(
       'Unique constraint failed',

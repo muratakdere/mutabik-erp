@@ -212,6 +212,22 @@ export class AuthService {
     });
   }
 
+  async logout(refreshToken?: string): Promise<void> {
+    if (!refreshToken) {
+      return;
+    }
+
+    const refreshTokenHash = this.tokenService.hashRefreshToken(refreshToken);
+
+    await this.prisma.refreshToken.updateMany({
+      where: {
+        tokenHash: refreshTokenHash,
+        revokedAt: null,
+      },
+      data: { revokedAt: new Date() },
+    });
+  }
+
   async getCurrentUser(user: AuthenticatedUser): Promise<LoginResponse['user']> {
     const currentUser = await this.prisma.user.findUnique({
       where: { id: user.id },
