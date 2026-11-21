@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { OrganizationContextGuard } from './organization-context.guard';
 import { OrganizationsController } from './organizations.controller';
 import { OrganizationsService } from './organizations.service';
@@ -7,7 +8,7 @@ import { OrganizationsService } from './organizations.service';
 @Module({
   imports: [AuthModule],
   controllers: [OrganizationsController],
-  providers: [OrganizationContextGuard, OrganizationsService],
+  providers: [OrganizationContextGuard, OrganizationsService, PermissionsGuard],
   exports: [OrganizationContextGuard],
 })
 export class OrganizationsModule {}
