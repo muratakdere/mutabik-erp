@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CustomersModule } from './customers/customers.module';
@@ -23,6 +25,13 @@ import { WarehousesModule } from './warehouses/warehouses.module';
       envFilePath: ['.env', '../../.env'],
       isGlobal: true,
     }),
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60_000,
+        limit: 60,
+      },
+    ]),
     PrismaModule,
     HealthModule,
     GoodsReceiptsModule,
@@ -39,6 +48,12 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     SupplierReturnsModule,
     SupplierInvoicesModule,
     WarehousesModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
   ],
 })
 export class AppModule {}
