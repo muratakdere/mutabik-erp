@@ -1,5 +1,8 @@
 import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
@@ -15,6 +18,8 @@ export class SupplierInvoicesController {
   ) {}
 
   @Post(':id/supplier-invoice')
+  @RequirePermissions(PERMISSIONS.SUPPLIER_INVOICE_CREATE)
+  @UseGuards(PermissionsGuard)
   create(
     @Param('id') purchaseOrderId: string,
     @CurrentOrganization() organization: OrganizationContext,
