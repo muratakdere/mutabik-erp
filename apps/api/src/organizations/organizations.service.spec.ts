@@ -1,4 +1,5 @@
 import { MembershipStatus, RoleKey } from '@prisma/client';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PrismaService } from '../common/database/prisma.service';
 import { OrganizationsService } from './organizations.service';
 
@@ -22,7 +23,10 @@ describe('OrganizationsService', () => {
         ]),
       },
     } as unknown as PrismaService;
-    const service = new OrganizationsService(prisma);
+    const service = new OrganizationsService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(service.listMembers('org_1')).resolves.toEqual([
       {
@@ -75,7 +79,10 @@ describe('OrganizationsService', () => {
     const prisma = {
       $transaction: jest.fn(async (callback) => callback(tx)),
     } as unknown as PrismaService;
-    const service = new OrganizationsService(prisma);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new OrganizationsService(prisma, auditLogsService);
 
     await expect(
       service.updateMemberRole(
@@ -89,6 +96,22 @@ describe('OrganizationsService', () => {
       membershipId: 'membership_2',
       role: RoleKey.SALES_MANAGER,
     });
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'owner_1',
+        action: 'MEMBER_ROLE_CHANGED',
+        entity: 'Membership',
+        entityId: 'membership_2',
+        before: { role: RoleKey.VIEWER },
+        after: { role: RoleKey.SALES_MANAGER },
+        metadata: {
+          targetUserId: 'user_2',
+          targetEmail: 'viewer@mutabik.test',
+        },
+      },
+      tx,
+    );
   });
 
   it('prevents removing the last active owner', async () => {
@@ -112,7 +135,10 @@ describe('OrganizationsService', () => {
     const prisma = {
       $transaction: jest.fn(async (callback) => callback(tx)),
     } as unknown as PrismaService;
-    const service = new OrganizationsService(prisma);
+    const service = new OrganizationsService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
       service.updateMemberRole(
@@ -157,7 +183,10 @@ describe('OrganizationsService', () => {
     const prisma = {
       $transaction: jest.fn(async (callback) => callback(tx)),
     } as unknown as PrismaService;
-    const service = new OrganizationsService(prisma);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new OrganizationsService(prisma, auditLogsService);
 
     await expect(
       service.updateMemberStatus(
@@ -171,5 +200,21 @@ describe('OrganizationsService', () => {
       membershipId: 'membership_2',
       status: MembershipStatus.SUSPENDED,
     });
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'owner_1',
+        action: 'MEMBER_STATUS_CHANGED',
+        entity: 'Membership',
+        entityId: 'membership_2',
+        before: { status: MembershipStatus.ACTIVE },
+        after: { status: MembershipStatus.SUSPENDED },
+        metadata: {
+          targetUserId: 'user_2',
+          targetEmail: 'viewer@mutabik.test',
+        },
+      },
+      tx,
+    );
   });
 });

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { MembershipStatus, OrganizationStatus, RoleKey } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { OrganizationSummary } from './types/organization-summary.type';
 import { OrganizationMemberResponse } from './types/organization-member-response.type';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
@@ -13,7 +14,10 @@ import { UpdateMemberStatusDto } from './dto/update-member-status.dto';
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogsService: AuditLogsService,
+  ) {}
 
   async listForUser(userId: string): Promise<OrganizationSummary[]> {
     const memberships = await this.prisma.membership.findMany({
@@ -116,6 +120,23 @@ export class OrganizationsService {
         include: { user: true },
       });
 
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'MEMBER_ROLE_CHANGED',
+          entity: 'Membership',
+          entityId: updatedMembership.id,
+          before: { role: membership.role },
+          after: { role: updatedMembership.role },
+          metadata: {
+            targetUserId: membership.userId,
+            targetEmail: membership.user.email,
+          },
+        },
+        tx,
+      );
+
       return this.toMemberResponse(updatedMembership);
     });
   }
@@ -167,6 +188,23 @@ export class OrganizationsService {
         data: { status: dto.status },
         include: { user: true },
       });
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'MEMBER_STATUS_CHANGED',
+          entity: 'Membership',
+          entityId: updatedMembership.id,
+          before: { status: membership.status },
+          after: { status: updatedMembership.status },
+          metadata: {
+            targetUserId: membership.userId,
+            targetEmail: membership.user.email,
+          },
+        },
+        tx,
+      );
 
       return this.toMemberResponse(updatedMembership);
     });
