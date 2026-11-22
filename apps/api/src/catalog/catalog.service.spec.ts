@@ -10,6 +10,7 @@ const createProductDto = {
   unit: 'piece',
   purchasePrice: 10.5,
   salePrice: 15.75,
+  reorderPoint: 5,
 };
 
 const product = {
@@ -22,6 +23,7 @@ const product = {
   unit: 'piece',
   purchasePrice: new Prisma.Decimal('10.50'),
   salePrice: new Prisma.Decimal('15.75'),
+  reorderPoint: new Prisma.Decimal('0'),
   taxRate: null,
   isActive: true,
 };
@@ -47,6 +49,7 @@ describe('CatalogService', () => {
         unit: 'piece',
         purchasePrice: 10.5,
         salePrice: 15.75,
+        reorderPoint: 5,
         taxRate: undefined,
       },
     });

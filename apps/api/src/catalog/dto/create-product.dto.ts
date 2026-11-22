@@ -58,6 +58,12 @@ export class CreateProductDto {
 
   @Type(() => Number)
   @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  reorderPoint?: number;
+
+  @Type(() => Number)
+  @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(100)

@@ -28,6 +28,7 @@ describe('DashboardService', () => {
         {
           estimatedValue: new Prisma.Decimal('3000.75'),
           productCount: BigInt(4),
+          lowStockCount: BigInt(2),
         },
       ]),
     } as unknown as PrismaService;
@@ -58,6 +59,7 @@ describe('DashboardService', () => {
       inventory: {
         estimatedValue: '3000.75',
         productCount: 4,
+        lowStockCount: 2,
       },
     });
 

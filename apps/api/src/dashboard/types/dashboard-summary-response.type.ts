@@ -22,5 +22,6 @@ export interface DashboardSummaryResponse {
   inventory: {
     estimatedValue: string;
     productCount: number;
+    lowStockCount: number;
   };
 }

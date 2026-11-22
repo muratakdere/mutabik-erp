@@ -8,6 +8,7 @@ export interface ProductResponse {
   unit: string;
   purchasePrice: string;
   salePrice: string;
+  reorderPoint: string;
   taxRate: string | null;
   isActive: boolean;
 }

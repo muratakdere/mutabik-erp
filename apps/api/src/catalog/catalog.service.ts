@@ -26,6 +26,7 @@ export class CatalogService {
           unit: dto.unit,
           purchasePrice: dto.purchasePrice,
           salePrice: dto.salePrice,
+          reorderPoint: dto.reorderPoint,
           taxRate: dto.taxRate,
         },
       });
@@ -127,6 +128,7 @@ export class CatalogService {
       unit: product.unit,
       purchasePrice: product.purchasePrice.toString(),
       salePrice: product.salePrice.toString(),
+      reorderPoint: product.reorderPoint.toString(),
       taxRate: product.taxRate?.toString() ?? null,
       isActive: product.isActive,
     };

@@ -63,11 +63,22 @@ export class DashboardService {
         _count: { _all: true },
       }),
       this.prisma.$queryRaw<
-        Array<{ estimatedValue: Prisma.Decimal; productCount: bigint }>
+        Array<{
+          estimatedValue: Prisma.Decimal;
+          productCount: bigint;
+          lowStockCount: bigint;
+        }>
       >`
         SELECT
           COALESCE(SUM(ib."onHand" * p."purchasePrice"), 0) AS "estimatedValue",
-          COUNT(DISTINCT ib."productId") AS "productCount"
+          COUNT(DISTINCT ib."productId") AS "productCount",
+          COUNT(
+            DISTINCT CASE
+              WHEN p."reorderPoint" > 0
+               AND ib."onHand" - ib."reserved" < p."reorderPoint"
+              THEN ib."productId"
+            END
+          ) AS "lowStockCount"
         FROM "inventory_balances" ib
         INNER JOIN "products" p
           ON p."id" = ib."productId"
@@ -103,6 +114,7 @@ export class DashboardService {
       inventory: {
         estimatedValue: (inventory[0]?.estimatedValue ?? new Prisma.Decimal(0)).toString(),
         productCount: Number(inventory[0]?.productCount ?? 0),
+        lowStockCount: Number(inventory[0]?.lowStockCount ?? 0),
       },
     };
   }
