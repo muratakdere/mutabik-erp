@@ -3,6 +3,8 @@ import { PERMISSIONS } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
@@ -30,8 +32,13 @@ export class SalesOrdersController {
   confirm(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<SalesOrderResponse> {
-    return this.salesOrdersService.confirmOrder(organization.id, orderId);
+    return this.salesOrdersService.confirmOrder(
+      organization.id,
+      orderId,
+      user.id,
+    );
   }
 
   @Post()

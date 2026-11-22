@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { SalesOrdersService } from './sales-orders.service';
 
@@ -56,7 +57,11 @@ describe('SalesOrdersService shipment', () => {
         callback(tx),
       ),
     } as unknown as PrismaService;
-    const service = new SalesOrdersService(prisma, inventory);
+    const service = new SalesOrdersService(
+      prisma,
+      inventory,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.shipOrder('org_1', 'order_1');
 
@@ -93,7 +98,11 @@ describe('SalesOrdersService shipment', () => {
         callback(tx),
       ),
     } as unknown as PrismaService;
-    const service = new SalesOrdersService(prisma, inventory);
+    const service = new SalesOrdersService(
+      prisma,
+      inventory,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(service.shipOrder('org_1', 'order_1')).rejects.toBeInstanceOf(
       ConflictException,

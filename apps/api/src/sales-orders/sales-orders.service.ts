@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { SalesOrderResponse } from './types/sales-order-response.type';
@@ -11,6 +12,7 @@ export class SalesOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   async createDraftOrder(
@@ -98,8 +100,21 @@ export class SalesOrdersService {
   async confirmOrder(
     organizationId: string,
     orderId: string,
+    actorUserId: string,
   ): Promise<SalesOrderResponse> {
     return this.prisma.$transaction(async (tx) => {
+      const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "sales_orders"
+        WHERE "id" = ${orderId}
+          AND "organizationId" = ${organizationId}
+        FOR UPDATE
+      `;
+
+      if (lockedOrders.length === 0) {
+        throw new NotFoundException('Sales order not found.');
+      }
+
       const order = await tx.salesOrder.findFirst({
         where: { id: orderId, organizationId },
         include: { items: true },
@@ -136,6 +151,27 @@ export class SalesOrdersService {
         data: { status: 'CONFIRMED' },
         include: { items: true },
       });
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'SALES_ORDER_CONFIRMED',
+          entity: 'SalesOrder',
+          entityId: confirmedOrder.id,
+          before: { status: order.status },
+          after: { status: confirmedOrder.status },
+          metadata: {
+            orderNumber: order.orderNumber,
+            warehouseId: order.warehouseId,
+            reservations: order.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity.toString(),
+            })),
+          },
+        },
+        tx,
+      );
 
       return this.toResponse(confirmedOrder);
     });
