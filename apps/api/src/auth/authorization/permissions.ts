@@ -23,6 +23,7 @@ export const PERMISSIONS = {
   CUSTOMER_CREATE: 'customer.create',
   CUSTOMER_UPDATE: 'customer.update',
   REPORTS_READ: 'reports.read',
+  AUDIT_READ: 'audit.read',
   USERS_MANAGE: 'users.manage',
 } as const;
 
