@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, PurchaseOrderStatus, SalesOrderStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { DashboardSummaryQueryDto } from './dto/dashboard-summary-query.dto';
 import { DashboardSummaryResponse } from './types/dashboard-summary-response.type';
@@ -47,7 +47,7 @@ export class DashboardService {
         : {}),
     };
 
-    const [revenue, salesOrders, purchaseOrders] = await Promise.all([
+    const [revenue, salesOrders, purchaseOrders, inventory] = await Promise.all([
       this.prisma.invoice.aggregate({
         where: invoiceWhere,
         _sum: { grandTotal: true },
@@ -62,6 +62,18 @@ export class DashboardService {
         where: purchaseOrderWhere,
         _count: { _all: true },
       }),
+      this.prisma.$queryRaw<
+        Array<{ estimatedValue: Prisma.Decimal; productCount: bigint }>
+      >`
+        SELECT
+          COALESCE(SUM(ib."onHand" * p."purchasePrice"), 0) AS "estimatedValue",
+          COUNT(DISTINCT ib."productId") AS "productCount"
+        FROM "inventory_balances" ib
+        INNER JOIN "products" p
+          ON p."id" = ib."productId"
+         AND p."organizationId" = ib."organizationId"
+        WHERE ib."organizationId" = ${organizationId}
+      `,
     ]);
 
     const salesCounts = this.countByStatus(salesOrders);
@@ -87,6 +99,10 @@ export class DashboardService {
         partiallyReceived: purchaseCounts.PARTIALLY_RECEIVED ?? 0,
         received: purchaseCounts.RECEIVED ?? 0,
         cancelled: purchaseCounts.CANCELLED ?? 0,
+      },
+      inventory: {
+        estimatedValue: (inventory[0]?.estimatedValue ?? new Prisma.Decimal(0)).toString(),
+        productCount: Number(inventory[0]?.productCount ?? 0),
       },
     };
   }

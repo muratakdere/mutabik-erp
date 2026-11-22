@@ -19,4 +19,8 @@ export interface DashboardSummaryResponse {
     received: number;
     cancelled: number;
   };
+  inventory: {
+    estimatedValue: string;
+    productCount: number;
+  };
 }

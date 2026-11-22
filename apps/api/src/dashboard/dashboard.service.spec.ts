@@ -24,6 +24,12 @@ describe('DashboardService', () => {
           { status: 'RECEIVED', _count: { _all: 2 } },
         ]),
       },
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          estimatedValue: new Prisma.Decimal('3000.75'),
+          productCount: BigInt(4),
+        },
+      ]),
     } as unknown as PrismaService;
     const service = new DashboardService(prisma);
     const query = Object.assign(new DashboardSummaryQueryDto(), {
@@ -49,6 +55,10 @@ describe('DashboardService', () => {
         received: 2,
         cancelled: 0,
       },
+      inventory: {
+        estimatedValue: '3000.75',
+        productCount: 4,
+      },
     });
 
     expect(prisma.invoice.aggregate).toHaveBeenCalledWith({
@@ -73,5 +83,6 @@ describe('DashboardService', () => {
       },
       _count: { _all: true },
     });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 });
