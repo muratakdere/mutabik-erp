@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import {
   PurchaseOrderItemResponse,
@@ -10,7 +11,10 @@ import {
 
 @Injectable()
 export class PurchaseOrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogsService: AuditLogsService,
+  ) {}
 
   async createDraftOrder(
     organizationId: string,
@@ -98,6 +102,7 @@ export class PurchaseOrdersService {
   async approveOrder(
     organizationId: string,
     orderId: string,
+    actorUserId: string,
   ): Promise<PurchaseOrderResponse> {
     return this.prisma.$transaction(async (tx) => {
       const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>`
@@ -131,6 +136,19 @@ export class PurchaseOrdersService {
         data: { status: 'APPROVED' },
         include: { items: true },
       });
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'PURCHASE_ORDER_APPROVED',
+          entity: 'PurchaseOrder',
+          entityId: approvedOrder.id,
+          before: { status: order.status },
+          after: { status: approvedOrder.status },
+        },
+        tx,
+      );
 
       return this.toResponse(approvedOrder);
     });

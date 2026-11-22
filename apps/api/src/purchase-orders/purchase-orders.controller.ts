@@ -1,5 +1,7 @@
 import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
+import { CurrentUser } from '../auth/current-user.decorator';
 import {
   PERMISSIONS,
 } from '../auth/authorization/permissions';
@@ -23,8 +25,13 @@ export class PurchaseOrdersController {
   approve(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<PurchaseOrderResponse> {
-    return this.purchaseOrdersService.approveOrder(organization.id, orderId);
+    return this.purchaseOrdersService.approveOrder(
+      organization.id,
+      orderId,
+      user.id,
+    );
   }
 
   @Post()

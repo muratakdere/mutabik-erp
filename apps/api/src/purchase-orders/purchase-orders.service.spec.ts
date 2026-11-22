@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
@@ -78,7 +79,10 @@ describe('PurchaseOrdersService', () => {
         callback(tx),
       ),
     } as unknown as PrismaService;
-    const service = new PurchaseOrdersService(prisma);
+    const service = new PurchaseOrdersService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.createDraftOrder('org_1', dto);
 
@@ -95,7 +99,10 @@ describe('PurchaseOrdersService', () => {
     const prisma = {
       $transaction: jest.fn(),
     } as unknown as PrismaService;
-    const service = new PurchaseOrdersService(prisma);
+    const service = new PurchaseOrdersService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
       service.createDraftOrder('org_1', {
@@ -128,15 +135,21 @@ describe('PurchaseOrdersService', () => {
         findFirst: jest.fn().mockResolvedValue(order),
         update: jest.fn().mockResolvedValue(approvedOrder),
       },
+      auditLog: {
+        create: jest.fn(),
+      },
     };
     const prisma = {
       $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
         callback(tx),
       ),
     } as unknown as PrismaService;
-    const service = new PurchaseOrdersService(prisma);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new PurchaseOrdersService(prisma, auditLogsService);
 
-    const result = await service.approveOrder('org_1', order.id);
+    const result = await service.approveOrder('org_1', order.id, 'user_1');
 
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.purchaseOrder.update).toHaveBeenCalledWith({
@@ -144,6 +157,18 @@ describe('PurchaseOrdersService', () => {
       data: { status: 'APPROVED' },
       include: { items: true },
     });
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'user_1',
+        action: 'PURCHASE_ORDER_APPROVED',
+        entity: 'PurchaseOrder',
+        entityId: order.id,
+        before: { status: 'DRAFT' },
+        after: { status: 'APPROVED' },
+      },
+      tx,
+    );
     expect(result.status).toBe('APPROVED');
   });
 
@@ -165,10 +190,13 @@ describe('PurchaseOrdersService', () => {
         callback(tx),
       ),
     } as unknown as PrismaService;
-    const service = new PurchaseOrdersService(prisma);
+    const service = new PurchaseOrdersService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
-      service.approveOrder('org_1', 'purchase_order_1'),
+      service.approveOrder('org_1', 'purchase_order_1', 'user_1'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(tx.purchaseOrder.update).not.toHaveBeenCalled();
   });
