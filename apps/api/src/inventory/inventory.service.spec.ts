@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { ChangeReservationDto } from './dto/change-reservation.dto';
 import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
@@ -67,9 +68,12 @@ describe('InventoryService', () => {
 
   it('updates the balance and records an adjustment movement in one transaction', async () => {
     const { prisma, tx } = createTransactionMock('100', '20');
-    const service = new InventoryService(prisma);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new InventoryService(prisma, auditLogsService);
 
-    const result = await service.adjustStock('org_1', adjustment);
+    const result = await service.adjustStock('org_1', 'user_1', adjustment);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
@@ -88,6 +92,32 @@ describe('InventoryService', () => {
         reason: 'Initial stock count',
       },
     });
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'user_1',
+        action: 'INVENTORY_ADJUSTED',
+        entity: 'InventoryBalance',
+        entityId: 'balance_1',
+        before: {
+          onHand: '100',
+          reserved: '20',
+          available: '80',
+        },
+        after: {
+          onHand: '110',
+          reserved: '20',
+          available: '90',
+        },
+        metadata: {
+          movementId: 'movement_1',
+          direction: 'INCREASE',
+          quantity: '10',
+          reason: 'Initial stock count',
+        },
+      },
+      tx,
+    );
     expect(result).toMatchObject({
       onHand: '110',
       reserved: '20',
@@ -97,10 +127,13 @@ describe('InventoryService', () => {
 
   it('rejects a decrease below available stock before writing changes', async () => {
     const { prisma, tx } = createTransactionMock('100', '95');
-    const service = new InventoryService(prisma);
+    const service = new InventoryService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
-      service.adjustStock('org_1', {
+      service.adjustStock('org_1', 'user_1', {
         ...adjustment,
         quantity: 6,
         direction: 'DECREASE',
@@ -127,7 +160,10 @@ describe('InventoryService', () => {
         count: jest.fn().mockResolvedValue(1),
       },
     } as unknown as PrismaService;
-    const service = new InventoryService(prisma);
+    const service = new InventoryService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.listBalances(
       'org_1',
@@ -170,7 +206,10 @@ describe('InventoryService', () => {
         count: jest.fn().mockResolvedValue(21),
       },
     } as unknown as PrismaService;
-    const service = new InventoryService(prisma);
+    const service = new InventoryService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
     const query = Object.assign(new ListInventoryMovementsQueryDto(), {
       page: 2,
       limit: 10,
@@ -195,7 +234,10 @@ describe('InventoryService', () => {
   });
   it('reserves available stock without changing on-hand quantity', async () => {
     const { prisma, tx } = createTransactionMock('100', '20');
-    const service = new InventoryService(prisma);
+    const service = new InventoryService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
     const dto: ChangeReservationDto = {
       productId: 'product_1',
       warehouseId: 'warehouse_1',
@@ -234,7 +276,10 @@ describe('InventoryService', () => {
 
   it('rejects a reservation larger than available stock', async () => {
     const { prisma, tx } = createTransactionMock('100', '20');
-    const service = new InventoryService(prisma);
+    const service = new InventoryService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
       service.changeReservation('org_1', {
@@ -251,7 +296,10 @@ describe('InventoryService', () => {
 
   it('releases reserved stock without changing on-hand quantity', async () => {
     const { prisma, tx } = createTransactionMock('100', '20');
-    const service = new InventoryService(prisma);
+    const service = new InventoryService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.changeReservation('org_1', {
       productId: 'product_1',

@@ -2,6 +2,8 @@ import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { PERMISSIONS } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
@@ -58,8 +60,9 @@ export class InventoryController {
   @UseGuards(PermissionsGuard)
   adjustStock(
     @CurrentOrganization() organization: OrganizationContext,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: AdjustStockDto,
   ): Promise<StockAdjustmentResponse> {
-    return this.inventoryService.adjustStock(organization.id, dto);
+    return this.inventoryService.adjustStock(organization.id, user.id, dto);
   }
 }

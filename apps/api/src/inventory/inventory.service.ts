@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InventoryMovementType, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { ChangeReservationDto } from './dto/change-reservation.dto';
 import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
@@ -57,10 +58,14 @@ type InventoryBalanceWithRelations = Prisma.InventoryBalanceGetPayload<{
 
 @Injectable()
 export class InventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogsService: AuditLogsService,
+  ) {}
 
   async adjustStock(
     organizationId: string,
+    actorUserId: string,
     dto: AdjustStockDto,
   ): Promise<StockAdjustmentResponse> {
     return this.prisma.$transaction(async (tx) => {
@@ -136,6 +141,35 @@ export class InventoryService {
           reason: dto.reason,
         },
       });
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'INVENTORY_ADJUSTED',
+          entity: 'InventoryBalance',
+          entityId: updatedBalance.id,
+          before: {
+            onHand: balance.onHand.toString(),
+            reserved: balance.reserved.toString(),
+            available: balance.onHand.minus(balance.reserved).toString(),
+          },
+          after: {
+            onHand: updatedBalance.onHand.toString(),
+            reserved: updatedBalance.reserved.toString(),
+            available: updatedBalance.onHand
+              .minus(updatedBalance.reserved)
+              .toString(),
+          },
+          metadata: {
+            movementId: movement.id,
+            direction: dto.direction,
+            quantity: quantity.toString(),
+            reason: dto.reason,
+          },
+        },
+        tx,
+      );
 
       return {
         movementId: movement.id,

@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from './inventory.service';
 
 describe('InventoryService supplier return', () => {
@@ -29,7 +30,10 @@ describe('InventoryService supplier return', () => {
         },
       ]),
     } as unknown as Prisma.TransactionClient;
-    const service = new InventoryService({} as PrismaService);
+    const service = new InventoryService(
+      {} as PrismaService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.returnSupplierStockWithinTransaction(
       tx,
@@ -86,7 +90,10 @@ describe('InventoryService supplier return', () => {
         },
       ]),
     } as unknown as Prisma.TransactionClient;
-    const service = new InventoryService({} as PrismaService);
+    const service = new InventoryService(
+      {} as PrismaService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
       service.returnSupplierStockWithinTransaction(tx, 'org_1', {

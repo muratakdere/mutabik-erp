@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from './inventory.service';
 
 describe('InventoryService customer return', () => {
@@ -29,7 +30,10 @@ describe('InventoryService customer return', () => {
         },
       ]),
     } as unknown as Prisma.TransactionClient;
-    const service = new InventoryService({} as PrismaService);
+    const service = new InventoryService(
+      {} as PrismaService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.returnStockWithinTransaction(tx, 'org_1', {
       productId: 'product_1',

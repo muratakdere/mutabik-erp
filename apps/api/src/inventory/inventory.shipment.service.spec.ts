@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from './inventory.service';
 
 describe('InventoryService shipment', () => {
@@ -36,7 +37,10 @@ describe('InventoryService shipment', () => {
 
   it('decreases on-hand and reserved stock in one shipment movement', async () => {
     const tx = createTransaction('100', '20');
-    const service = new InventoryService({} as PrismaService);
+    const service = new InventoryService(
+      {} as PrismaService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     const result = await service.shipStockWithinTransaction(tx, 'org_1', {
       productId: 'product_1',
@@ -55,7 +59,10 @@ describe('InventoryService shipment', () => {
 
   it('rejects shipping more than the reserved quantity', async () => {
     const tx = createTransaction('100', '5');
-    const service = new InventoryService({} as PrismaService);
+    const service = new InventoryService(
+      {} as PrismaService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
       service.shipStockWithinTransaction(tx, 'org_1', {
