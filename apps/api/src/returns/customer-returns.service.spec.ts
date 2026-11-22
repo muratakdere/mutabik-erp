@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { Prisma } from '@prisma/client';
 import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../common/database/prisma.service';
@@ -65,9 +66,16 @@ describe('CustomerReturnsService', () => {
         callback(tx),
       ),
     } as unknown as PrismaService;
-    const service = new CustomerReturnsService(prisma, inventory);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new CustomerReturnsService(
+      prisma,
+      inventory,
+      auditLogsService,
+    );
 
-    const result = await service.createReturn('org_1', 'order_1', {
+    const result = await service.createReturn('org_1', 'order_1', 'user_1', {
       items: [{ productId: 'product_1', quantity: 2 }],
       reason: 'Damaged',
     });
@@ -82,6 +90,25 @@ describe('CustomerReturnsService', () => {
         referenceType: 'CUSTOMER_RETURN',
         referenceId: 'return_1',
       }),
+    );
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'user_1',
+        action: 'CUSTOMER_RETURN_COMPLETED',
+        entity: 'CustomerReturn',
+        entityId: 'return_1',
+        before: { salesOrderStatus: 'INVOICED' },
+        after: { returnStatus: 'COMPLETED' },
+        metadata: {
+          returnNumber: 'RET-TEST',
+          salesOrderId: 'order_1',
+          warehouseId: 'warehouse_1',
+          items: [{ productId: 'product_1', quantity: '2' }],
+          reason: 'Damaged',
+        },
+      },
+      tx,
     );
     expect(result.returnNumber).toBe('RET-TEST');
   });
@@ -109,10 +136,11 @@ describe('CustomerReturnsService', () => {
     const service = new CustomerReturnsService(
       prisma,
       {} as InventoryService,
+      { create: jest.fn() } as unknown as AuditLogsService,
     );
 
     await expect(
-      service.createReturn('org_1', 'order_1', {
+      service.createReturn('org_1', 'order_1', 'user_1', {
         items: [{ productId: 'product_1', quantity: 1 }],
       }),
     ).rejects.toBeInstanceOf(ConflictException);

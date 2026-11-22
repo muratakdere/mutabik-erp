@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreateSupplierReturnDto } from './dto/create-supplier-return.dto';
 import { SupplierReturnResponse } from './types/supplier-return-response.type';
 
@@ -16,11 +17,13 @@ export class SupplierReturnsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   async createReturn(
     organizationId: string,
     purchaseOrderId: string,
+    actorUserId: string,
     dto: CreateSupplierReturnDto,
   ): Promise<SupplierReturnResponse> {
     const itemIds = dto.items.map((item) => item.purchaseOrderItemId);
@@ -143,6 +146,29 @@ export class SupplierReturnsService {
           },
         );
       }
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'SUPPLIER_RETURN_COMPLETED',
+          entity: 'SupplierReturn',
+          entityId: supplierReturn.id,
+          before: { purchaseOrderStatus: order.status },
+          after: { returnStatus: supplierReturn.status },
+          metadata: {
+            returnNumber: supplierReturn.returnNumber,
+            purchaseOrderId: order.id,
+            warehouseId: order.warehouseId,
+            items: supplierReturn.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity.toString(),
+            })),
+            reason: dto.reason,
+          },
+        },
+        tx,
+      );
 
       return this.toResponse(supplierReturn);
     });

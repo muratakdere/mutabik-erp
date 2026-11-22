@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
@@ -68,15 +69,42 @@ describe('SupplierReturnsService', () => {
     const inventoryService = {
       returnSupplierStockWithinTransaction: jest.fn().mockResolvedValue({}),
     } as unknown as InventoryService;
-    const service = new SupplierReturnsService(prisma, inventoryService);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new SupplierReturnsService(
+      prisma,
+      inventoryService,
+      auditLogsService,
+    );
 
     const result = await service.createReturn(
       'org_1',
       'purchase_order_1',
+      'user_1',
       dto,
     );
 
     expect(inventoryService.returnSupplierStockWithinTransaction).toHaveBeenCalled();
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'user_1',
+        action: 'SUPPLIER_RETURN_COMPLETED',
+        entity: 'SupplierReturn',
+        entityId: 'supplier_return_1',
+        before: { purchaseOrderStatus: 'RECEIVED' },
+        after: { returnStatus: 'COMPLETED' },
+        metadata: {
+          returnNumber: 'SRET-TEST',
+          purchaseOrderId: 'purchase_order_1',
+          warehouseId: 'warehouse_1',
+          items: [{ productId: 'product_1', quantity: '20' }],
+          reason: 'Damaged products',
+        },
+      },
+      tx,
+    );
     expect(result.items[0].quantity).toBe('20');
   });
 
@@ -103,10 +131,14 @@ describe('SupplierReturnsService', () => {
     const inventoryService = {
       returnSupplierStockWithinTransaction: jest.fn(),
     } as unknown as InventoryService;
-    const service = new SupplierReturnsService(prisma, inventoryService);
+    const service = new SupplierReturnsService(
+      prisma,
+      inventoryService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
-      service.createReturn('org_1', 'purchase_order_1', dto),
+      service.createReturn('org_1', 'purchase_order_1', 'user_1', dto),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(inventoryService.returnSupplierStockWithinTransaction).not.toHaveBeenCalled();
   });

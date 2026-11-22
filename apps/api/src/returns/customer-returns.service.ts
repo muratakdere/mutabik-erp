@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { InventoryService } from '../inventory/inventory.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PrismaService } from '../common/database/prisma.service';
 import { CreateCustomerReturnDto } from './dto/create-customer-return.dto';
 import { CustomerReturnResponse } from './types/customer-return-response.type';
@@ -16,11 +17,13 @@ export class CustomerReturnsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   async createReturn(
     organizationId: string,
     salesOrderId: string,
+    actorUserId: string,
     dto: CreateCustomerReturnDto,
   ): Promise<CustomerReturnResponse> {
     const productIds = dto.items.map((item) => item.productId);
@@ -136,6 +139,29 @@ export class CustomerReturnsService {
             },
           );
         }
+
+        await this.auditLogsService.create(
+          {
+            organizationId,
+            userId: actorUserId,
+            action: 'CUSTOMER_RETURN_COMPLETED',
+            entity: 'CustomerReturn',
+            entityId: customerReturn.id,
+            before: { salesOrderStatus: order.status },
+            after: { returnStatus: customerReturn.status },
+            metadata: {
+              returnNumber: customerReturn.returnNumber,
+              salesOrderId: order.id,
+              warehouseId: order.warehouseId,
+              items: customerReturn.items.map((item) => ({
+                productId: item.productId,
+                quantity: item.quantity.toString(),
+              })),
+              reason: dto.reason,
+            },
+          },
+          tx,
+        );
 
         return this.toResponse(customerReturn);
       });
