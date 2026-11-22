@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CustomersModule } from './customers/customers.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { CustomerReturnsModule } from './returns/customer-returns.module';
 import { PrismaModule } from './common/database/prisma.module';
 import { HealthModule } from './health/health.module';
@@ -52,6 +53,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     AuthModule,
     CatalogModule,
     CustomersModule,
+    DashboardModule,
     CustomerReturnsModule,
     OrganizationsModule,
     PurchaseOrdersModule,
