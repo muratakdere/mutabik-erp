@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CreateGoodsReceiptDto } from './dto/create-goods-receipt.dto';
 import { GoodsReceiptsService } from './goods-receipts.service';
@@ -71,11 +72,19 @@ describe('GoodsReceiptsService', () => {
     const inventoryService = {
       receiveStockWithinTransaction: jest.fn().mockResolvedValue({}),
     } as unknown as InventoryService;
-    const service = new GoodsReceiptsService(prisma, inventoryService);
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
+    const service = new GoodsReceiptsService(
+      prisma,
+      inventoryService,
+      auditLogsService,
+    );
 
     const result = await service.createReceipt(
       'org_1',
       'purchase_order_1',
+      'user_1',
       dto,
     );
 
@@ -88,6 +97,27 @@ describe('GoodsReceiptsService', () => {
       where: { id: 'purchase_order_1' },
       data: { status: 'PARTIALLY_RECEIVED' },
     });
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'user_1',
+        action: 'GOODS_RECEIPT_COMPLETED',
+        entity: 'GoodsReceipt',
+        entityId: 'receipt_1',
+        before: { purchaseOrderStatus: 'APPROVED' },
+        after: {
+          receiptStatus: 'COMPLETED',
+          purchaseOrderStatus: 'PARTIALLY_RECEIVED',
+        },
+        metadata: {
+          receiptNumber: 'GR-TEST',
+          purchaseOrderId: 'purchase_order_1',
+          warehouseId: 'warehouse_1',
+          items: [{ productId: 'product_1', quantity: '60' }],
+        },
+      },
+      tx,
+    );
     expect(result.items[0].quantity).toBe('60');
   });
 
@@ -107,10 +137,14 @@ describe('GoodsReceiptsService', () => {
     const inventoryService = {
       receiveStockWithinTransaction: jest.fn(),
     } as unknown as InventoryService;
-    const service = new GoodsReceiptsService(prisma, inventoryService);
+    const service = new GoodsReceiptsService(
+      prisma,
+      inventoryService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
 
     await expect(
-      service.createReceipt('org_1', 'purchase_order_1', dto),
+      service.createReceipt('org_1', 'purchase_order_1', 'user_1', dto),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(inventoryService.receiveStockWithinTransaction).not.toHaveBeenCalled();
   });

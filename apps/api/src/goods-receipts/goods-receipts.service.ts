@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CreateGoodsReceiptDto } from './dto/create-goods-receipt.dto';
 import { GoodsReceiptResponse } from './types/goods-receipt-response.type';
@@ -16,11 +17,13 @@ export class GoodsReceiptsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   async createReceipt(
     organizationId: string,
     purchaseOrderId: string,
+    actorUserId: string,
     dto: CreateGoodsReceiptDto,
   ): Promise<GoodsReceiptResponse> {
     const itemIds = dto.items.map((item) => item.purchaseOrderItemId);
@@ -130,12 +133,39 @@ export class GoodsReceiptsService {
         return item.receivedQuantity.add(receivedNow).greaterThanOrEqualTo(item.quantity);
       });
 
+      const nextOrderStatus = isFullyReceived
+        ? 'RECEIVED'
+        : 'PARTIALLY_RECEIVED';
+
       await tx.purchaseOrder.update({
         where: { id: order.id },
-        data: {
-          status: isFullyReceived ? 'RECEIVED' : 'PARTIALLY_RECEIVED',
-        },
+        data: { status: nextOrderStatus },
       });
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'GOODS_RECEIPT_COMPLETED',
+          entity: 'GoodsReceipt',
+          entityId: receipt.id,
+          before: { purchaseOrderStatus: order.status },
+          after: {
+            receiptStatus: receipt.status,
+            purchaseOrderStatus: nextOrderStatus,
+          },
+          metadata: {
+            receiptNumber: receipt.receiptNumber,
+            purchaseOrderId: order.id,
+            warehouseId: order.warehouseId,
+            items: receipt.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity.toString(),
+            })),
+          },
+        },
+        tx,
+      );
 
       return this.toResponse(receipt);
     });
