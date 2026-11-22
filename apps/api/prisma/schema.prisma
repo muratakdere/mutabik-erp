@@ -89,6 +89,7 @@ model User {
   status        UserStatus     @default(ACTIVE)
   memberships   Membership[]
   refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -114,10 +115,31 @@ model Organization {
   invoices           Invoice[]
   supplierInvoices   SupplierInvoice[]
   customerReturns    CustomerReturn[]
+  auditLogs          AuditLog[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
   @@map("organizations")
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String?
+  action         String
+  entity         String
+  entityId       String
+  before         Json?
+  after          Json?
+  metadata       Json?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entity, entityId])
+  @@index([userId])
+  @@map("audit_logs")
 }
 
 model Membership {

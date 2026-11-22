@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { AuthModule } from './auth/auth.module';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CustomersModule } from './customers/customers.module';
 import { CustomerReturnsModule } from './returns/customer-returns.module';
@@ -43,6 +44,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
       }),
     }),
     PrismaModule,
+    AuditLogsModule,
     HealthModule,
     GoodsReceiptsModule,
     InventoryModule,
