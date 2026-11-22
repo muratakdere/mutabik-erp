@@ -23,8 +23,9 @@ export class SalesOrdersController {
   ship(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<SalesOrderResponse> {
-    return this.salesOrdersService.shipOrder(organization.id, orderId);
+    return this.salesOrdersService.shipOrder(organization.id, orderId, user.id);
   }
   @Patch(':id/confirm')
   @RequirePermissions(PERMISSIONS.SALES_APPROVE)

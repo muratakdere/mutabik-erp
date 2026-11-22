@@ -37,6 +37,7 @@ const confirmedOrder = {
 describe('SalesOrdersService shipment', () => {
   it('ships every item before changing the order to shipped', async () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: confirmedOrder.id }]),
       salesOrder: {
         findFirst: jest.fn().mockResolvedValue(confirmedOrder),
         update: jest.fn().mockResolvedValue({
@@ -57,13 +58,16 @@ describe('SalesOrdersService shipment', () => {
         callback(tx),
       ),
     } as unknown as PrismaService;
+    const auditLogsService = {
+      create: jest.fn().mockResolvedValue({}),
+    } as unknown as AuditLogsService;
     const service = new SalesOrdersService(
       prisma,
       inventory,
-      { create: jest.fn() } as unknown as AuditLogsService,
+      auditLogsService,
     );
 
-    const result = await service.shipOrder('org_1', 'order_1');
+    const result = await service.shipOrder('org_1', 'order_1', 'user_1');
 
     expect(inventory.shipStockWithinTransaction).toHaveBeenCalledWith(
       tx,
@@ -76,11 +80,29 @@ describe('SalesOrdersService shipment', () => {
         referenceId: 'order_1',
       }),
     );
+    expect(auditLogsService.create).toHaveBeenCalledWith(
+      {
+        organizationId: 'org_1',
+        userId: 'user_1',
+        action: 'SALES_ORDER_SHIPPED',
+        entity: 'SalesOrder',
+        entityId: 'order_1',
+        before: { status: 'CONFIRMED' },
+        after: { status: 'SHIPPED' },
+        metadata: {
+          orderNumber: 'SO-TEST',
+          warehouseId: 'warehouse_1',
+          items: [{ productId: 'product_1', quantity: '2' }],
+        },
+      },
+      tx,
+    );
     expect(result.status).toBe('SHIPPED');
   });
 
   it('does not ship the order when a stock shipment fails', async () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: confirmedOrder.id }]),
       salesOrder: {
         findFirst: jest.fn().mockResolvedValue(confirmedOrder),
         update: jest.fn(),
@@ -104,9 +126,9 @@ describe('SalesOrdersService shipment', () => {
       { create: jest.fn() } as unknown as AuditLogsService,
     );
 
-    await expect(service.shipOrder('org_1', 'order_1')).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(
+      service.shipOrder('org_1', 'order_1', 'user_1'),
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.salesOrder.update).not.toHaveBeenCalled();
   });
 });

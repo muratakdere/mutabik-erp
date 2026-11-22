@@ -179,8 +179,21 @@ export class SalesOrdersService {
   async shipOrder(
     organizationId: string,
     orderId: string,
+    actorUserId: string,
   ): Promise<SalesOrderResponse> {
     return this.prisma.$transaction(async (tx) => {
+      const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "sales_orders"
+        WHERE "id" = ${orderId}
+          AND "organizationId" = ${organizationId}
+        FOR UPDATE
+      `;
+
+      if (lockedOrders.length === 0) {
+        throw new NotFoundException('Sales order not found.');
+      }
+
       const order = await tx.salesOrder.findFirst({
         where: { id: orderId, organizationId },
         include: { items: true },
@@ -216,6 +229,27 @@ export class SalesOrdersService {
         data: { status: 'SHIPPED' },
         include: { items: true },
       });
+
+      await this.auditLogsService.create(
+        {
+          organizationId,
+          userId: actorUserId,
+          action: 'SALES_ORDER_SHIPPED',
+          entity: 'SalesOrder',
+          entityId: shippedOrder.id,
+          before: { status: order.status },
+          after: { status: shippedOrder.status },
+          metadata: {
+            orderNumber: order.orderNumber,
+            warehouseId: order.warehouseId,
+            items: order.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity.toString(),
+            })),
+          },
+        },
+        tx,
+      );
 
       return this.toResponse(shippedOrder);
     });
