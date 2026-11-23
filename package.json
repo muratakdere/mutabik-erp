@@ -11,6 +11,7 @@
   "scripts": {
     "dev:api": "npm run start:dev -w @mutabik/api",
     "build:api": "npm run build -w @mutabik/api",
-    "test:api": "npm run test -w @mutabik/api"
+    "test:api": "npm run test -w @mutabik/api",
+    "db:seed": "npm run prisma:seed -w @mutabik/api"
   }
 }

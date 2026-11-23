@@ -11,6 +11,7 @@
     "prisma:generate": "dotenv -e ../../.env -- prisma generate --schema prisma/schema.prisma",
     "prisma:validate": "dotenv -e ../../.env -- prisma validate --schema prisma/schema.prisma",
     "prisma:format": "prisma format --schema prisma/schema.prisma",
+    "prisma:seed": "dotenv -e ../../.env -- ts-node --transpile-only prisma/seed.ts",
     "prisma:migrate:dev": "dotenv -e ../../.env -- prisma migrate dev --schema prisma/schema.prisma",
     "prisma:migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy --schema prisma/schema.prisma"
   },
