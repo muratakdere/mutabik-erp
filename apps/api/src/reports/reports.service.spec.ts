@@ -7,6 +7,7 @@ import { ReportsService } from './reports.service';
 import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
 import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto';
+import { LowStockQueryDto } from './dto/low-stock-query.dto';
 
 describe('ReportsService', () => {
   it('aggregates issued invoice items by product within the tenant', async () => {
@@ -213,6 +214,57 @@ describe('ReportsService', () => {
         totalPages: 1,
         totalOnHandValue: '1000',
         totalAvailableValue: '800',
+      },
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists low-stock inventory based on available quantity and reorder point', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          productId: 'product_1',
+          sku: 'SKU-001',
+          productName: 'Kalem',
+          warehouseId: 'warehouse_1',
+          warehouseCode: 'IST-01',
+          warehouseName: 'Istanbul',
+          onHand: new Prisma.Decimal('100'),
+          reserved: new Prisma.Decimal('95'),
+          available: new Prisma.Decimal('5'),
+          reorderPoint: new Prisma.Decimal('10'),
+          shortage: new Prisma.Decimal('5'),
+          total: BigInt(1),
+        },
+      ]),
+    } as unknown as PrismaService;
+    const service = new ReportsService(prisma);
+    const query = Object.assign(new LowStockQueryDto(), {
+      page: 1,
+      limit: 20,
+    });
+
+    await expect(service.lowStock('org_1', query)).resolves.toEqual({
+      data: [
+        {
+          productId: 'product_1',
+          sku: 'SKU-001',
+          productName: 'Kalem',
+          warehouseId: 'warehouse_1',
+          warehouseCode: 'IST-01',
+          warehouseName: 'Istanbul',
+          onHand: '100',
+          reserved: '95',
+          available: '5',
+          reorderPoint: '10',
+          shortage: '5',
+        },
+      ],
+      meta: {
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1,
       },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);

@@ -11,6 +11,8 @@ import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.d
 import { PurchasesBySupplierResponse } from './types/purchases-by-supplier-response.type';
 import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto';
 import { InventoryValuationResponse } from './types/inventory-valuation-response.type';
+import { LowStockQueryDto } from './dto/low-stock-query.dto';
+import { LowStockResponse } from './types/low-stock-response.type';
 
 type TopProductRow = {
   productId: string;
@@ -54,6 +56,21 @@ type InventoryValuationRow = {
   total: bigint;
   totalOnHandValue: Prisma.Decimal;
   totalAvailableValue: Prisma.Decimal;
+};
+
+type LowStockRow = {
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  onHand: Prisma.Decimal;
+  reserved: Prisma.Decimal;
+  available: Prisma.Decimal;
+  reorderPoint: Prisma.Decimal;
+  shortage: Prisma.Decimal;
+  total: bigint;
 };
 
 @Injectable()
@@ -360,6 +377,74 @@ export class ReportsService {
         totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
         totalOnHandValue: rows[0]?.totalOnHandValue.toString() ?? '0',
         totalAvailableValue: rows[0]?.totalAvailableValue.toString() ?? '0',
+      },
+    };
+  }
+
+  async lowStock(
+    organizationId: string,
+    query: LowStockQueryDto,
+  ): Promise<LowStockResponse> {
+    const offset = (query.page - 1) * query.limit;
+    const warehouseFilter = query.warehouseId
+      ? Prisma.sql`AND ib."warehouseId" = ${query.warehouseId}`
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<LowStockRow[]>(Prisma.sql`
+      WITH low_stock AS (
+        SELECT
+          p."id" AS "productId",
+          p."sku",
+          p."name" AS "productName",
+          w."id" AS "warehouseId",
+          w."code" AS "warehouseCode",
+          w."name" AS "warehouseName",
+          ib."onHand",
+          ib."reserved",
+          ib."onHand" - ib."reserved" AS "available",
+          p."reorderPoint",
+          p."reorderPoint" - (ib."onHand" - ib."reserved") AS "shortage"
+        FROM "inventory_balances" ib
+        INNER JOIN "products" p
+          ON p."id" = ib."productId"
+         AND p."organizationId" = ib."organizationId"
+        INNER JOIN "warehouses" w
+          ON w."id" = ib."warehouseId"
+         AND w."organizationId" = ib."organizationId"
+        WHERE ib."organizationId" = ${organizationId}
+          AND p."reorderPoint" > 0
+          AND ib."onHand" - ib."reserved" < p."reorderPoint"
+          ${warehouseFilter}
+      )
+      SELECT
+        low_stock.*,
+        COUNT(*) OVER() AS "total"
+      FROM low_stock
+      ORDER BY "shortage" DESC, "productName" ASC
+      OFFSET ${offset}
+      LIMIT ${query.limit}
+    `);
+
+    const total = Number(rows[0]?.total ?? 0);
+    return {
+      data: rows.map((row) => ({
+        productId: row.productId,
+        sku: row.sku,
+        productName: row.productName,
+        warehouseId: row.warehouseId,
+        warehouseCode: row.warehouseCode,
+        warehouseName: row.warehouseName,
+        onHand: row.onHand.toString(),
+        reserved: row.reserved.toString(),
+        available: row.available.toString(),
+        reorderPoint: row.reorderPoint.toString(),
+        shortage: row.shortage.toString(),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
       },
     };
   }

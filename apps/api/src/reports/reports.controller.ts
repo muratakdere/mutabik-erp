@@ -17,6 +17,8 @@ import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.d
 import { PurchasesBySupplierResponse } from './types/purchases-by-supplier-response.type';
 import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto';
 import { InventoryValuationResponse } from './types/inventory-valuation-response.type';
+import { LowStockQueryDto } from './dto/low-stock-query.dto';
+import { LowStockResponse } from './types/low-stock-response.type';
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
@@ -62,5 +64,13 @@ export class ReportsController {
     @Query() query: InventoryValuationQueryDto,
   ): Promise<InventoryValuationResponse> {
     return this.reportsService.inventoryValuation(organization.id, query);
+  }
+
+  @Get('low-stock')
+  lowStock(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: LowStockQueryDto,
+  ): Promise<LowStockResponse> {
+    return this.reportsService.lowStock(organization.id, query);
   }
 }
