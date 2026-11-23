@@ -4,6 +4,7 @@ import { PrismaService } from '../common/database/prisma.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
 import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
 import { ReportsService } from './reports.service';
+import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 
 describe('ReportsService', () => {
   it('aggregates issued invoice items by product within the tenant', async () => {
@@ -73,6 +74,46 @@ describe('ReportsService', () => {
         from: '2026-01-01T00:00:00.000Z',
         to: '2026-01-31T23:59:59.999Z',
         groupBy: 'day',
+      },
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('aggregates issued sales by customer without duplicating invoice revenue', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          customerId: 'customer_1',
+          code: 'CUST-001',
+          name: 'ABC Ltd.',
+          salesCount: BigInt(2),
+          soldQuantity: new Prisma.Decimal('12'),
+          revenue: new Prisma.Decimal('1200.00'),
+        },
+      ]),
+    } as unknown as PrismaService;
+    const service = new ReportsService(prisma);
+    const query = Object.assign(new SalesByCustomerQueryDto(), {
+      limit: 10,
+      sortBy: 'revenue' as const,
+    });
+
+    await expect(service.salesByCustomer('org_1', query)).resolves.toEqual({
+      data: [
+        {
+          customerId: 'customer_1',
+          code: 'CUST-001',
+          name: 'ABC Ltd.',
+          salesCount: 2,
+          soldQuantity: '12',
+          revenue: '1200',
+        },
+      ],
+      meta: {
+        limit: 10,
+        sortBy: 'revenue',
+        from: null,
+        to: null,
       },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
