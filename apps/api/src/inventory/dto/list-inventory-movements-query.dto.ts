@@ -1,6 +1,14 @@
 import { Type } from 'class-transformer';
 import { InventoryMovementType } from '@prisma/client';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class ListInventoryMovementsQueryDto {
   @Type(() => Number)
@@ -25,4 +33,12 @@ export class ListInventoryMovementsQueryDto {
   @IsOptional()
   @IsEnum(InventoryMovementType)
   type?: InventoryMovementType;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }

@@ -215,6 +215,8 @@ describe('InventoryService', () => {
       limit: 10,
       productId: 'product_1',
       type: 'ADJUSTMENT' as const,
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-01-31T23:59:59.999Z',
     });
 
     const result = await service.listMovements('org_1', query);
@@ -224,6 +226,10 @@ describe('InventoryService', () => {
         organizationId: 'org_1',
         productId: 'product_1',
         type: 'ADJUSTMENT',
+        createdAt: {
+          gte: new Date('2026-01-01T00:00:00.000Z'),
+          lte: new Date('2026-01-31T23:59:59.999Z'),
+        },
       },
       orderBy: { createdAt: 'desc' },
       skip: 10,
