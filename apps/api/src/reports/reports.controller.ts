@@ -1,0 +1,26 @@
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentOrganization } from '../organizations/current-organization.decorator';
+import { OrganizationContextGuard } from '../organizations/organization-context.guard';
+import { OrganizationContext } from '../organizations/types/organization-context.type';
+import { ReportsService } from './reports.service';
+import { TopProductsQueryDto } from './dto/top-products-query.dto';
+import { TopProductsResponse } from './types/top-products-response.type';
+
+@Controller('reports')
+@UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
+@RequirePermissions(PERMISSIONS.REPORTS_READ)
+export class ReportsController {
+  constructor(private readonly reportsService: ReportsService) {}
+
+  @Get('top-products')
+  topProducts(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: TopProductsQueryDto,
+  ): Promise<TopProductsResponse> {
+    return this.reportsService.listTopProducts(organization.id, query);
+  }
+}

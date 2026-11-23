@@ -16,6 +16,7 @@ import { InventoryModule } from './inventory/inventory.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
+import { ReportsModule } from './reports/reports.module';
 import { SalesOrdersModule } from './sales-orders/sales-orders.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { SupplierReturnsModule } from './supplier-returns/supplier-returns.module';
@@ -57,6 +58,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     CustomerReturnsModule,
     OrganizationsModule,
     PurchaseOrdersModule,
+    ReportsModule,
     SalesOrdersModule,
     SuppliersModule,
     SupplierReturnsModule,

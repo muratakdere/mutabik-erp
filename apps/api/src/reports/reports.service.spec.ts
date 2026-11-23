@@ -1,0 +1,47 @@
+import 'reflect-metadata';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../common/database/prisma.service';
+import { TopProductsQueryDto } from './dto/top-products-query.dto';
+import { ReportsService } from './reports.service';
+
+describe('ReportsService', () => {
+  it('aggregates issued invoice items by product within the tenant', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          productId: 'product_1',
+          sku: 'SKU-001',
+          name: 'Kalem',
+          soldQuantity: new Prisma.Decimal('45'),
+          revenue: new Prisma.Decimal('450.00'),
+        },
+      ]),
+    } as unknown as PrismaService;
+    const service = new ReportsService(prisma);
+    const query = Object.assign(new TopProductsQueryDto(), {
+      limit: 5,
+      sortBy: 'revenue' as const,
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-01-31T23:59:59.999Z',
+    });
+
+    await expect(service.listTopProducts('org_1', query)).resolves.toEqual({
+      data: [
+        {
+          productId: 'product_1',
+          sku: 'SKU-001',
+          name: 'Kalem',
+          soldQuantity: '45',
+          revenue: '450',
+        },
+      ],
+      meta: {
+        limit: 5,
+        sortBy: 'revenue',
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-01-31T23:59:59.999Z',
+      },
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+});
