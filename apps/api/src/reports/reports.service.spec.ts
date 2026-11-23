@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
+import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
 import { ReportsService } from './reports.service';
 
 describe('ReportsService', () => {
@@ -40,6 +41,38 @@ describe('ReportsService', () => {
         sortBy: 'revenue',
         from: '2026-01-01T00:00:00.000Z',
         to: '2026-01-31T23:59:59.999Z',
+      },
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('groups issued invoice revenue by period within the tenant', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          period: new Date('2026-01-01T00:00:00.000Z'),
+          revenue: new Prisma.Decimal('1500.00'),
+        },
+      ]),
+    } as unknown as PrismaService;
+    const service = new ReportsService(prisma);
+    const query = Object.assign(new RevenueByPeriodQueryDto(), {
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-01-31T23:59:59.999Z',
+      groupBy: 'day' as const,
+    });
+
+    await expect(service.revenueByPeriod('org_1', query)).resolves.toEqual({
+      data: [
+        {
+          period: '2026-01-01T00:00:00.000Z',
+          revenue: '1500',
+        },
+      ],
+      meta: {
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-01-31T23:59:59.999Z',
+        groupBy: 'day',
       },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);

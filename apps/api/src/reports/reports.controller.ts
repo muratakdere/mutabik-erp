@@ -9,6 +9,8 @@ import { OrganizationContext } from '../organizations/types/organization-context
 import { ReportsService } from './reports.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
 import { TopProductsResponse } from './types/top-products-response.type';
+import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
+import { RevenueByPeriodResponse } from './types/revenue-by-period-response.type';
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
@@ -22,5 +24,13 @@ export class ReportsController {
     @Query() query: TopProductsQueryDto,
   ): Promise<TopProductsResponse> {
     return this.reportsService.listTopProducts(organization.id, query);
+  }
+
+  @Get('revenue-by-period')
+  revenueByPeriod(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: RevenueByPeriodQueryDto,
+  ): Promise<RevenueByPeriodResponse> {
+    return this.reportsService.revenueByPeriod(organization.id, query);
   }
 }

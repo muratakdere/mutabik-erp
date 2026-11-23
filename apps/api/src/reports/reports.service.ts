@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
+import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
+import { RevenueByPeriodResponse } from './types/revenue-by-period-response.type';
 import { TopProductsResponse } from './types/top-products-response.type';
 
 type TopProductRow = {
@@ -59,6 +61,43 @@ export class ReportsService {
         sortBy: query.sortBy,
         from: query.from ?? null,
         to: query.to ?? null,
+      },
+    };
+  }
+
+  async revenueByPeriod(
+    organizationId: string,
+    query: RevenueByPeriodQueryDto,
+  ): Promise<RevenueByPeriodResponse> {
+    const groupBy =
+      query.groupBy === 'month'
+        ? Prisma.sql`'month'`
+        : Prisma.sql`'day'`;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{ period: Date; revenue: Prisma.Decimal }>
+    >(Prisma.sql`
+      SELECT
+        DATE_TRUNC(${groupBy}, i."issuedAt") AS "period",
+        SUM(i."grandTotal") AS "revenue"
+      FROM "invoices" i
+      WHERE i."organizationId" = ${organizationId}
+        AND i."status" = 'ISSUED'
+        AND i."issuedAt" >= ${new Date(query.from)}
+        AND i."issuedAt" <= ${new Date(query.to)}
+      GROUP BY DATE_TRUNC(${groupBy}, i."issuedAt")
+      ORDER BY "period" ASC
+    `);
+
+    return {
+      data: rows.map((row) => ({
+        period: row.period.toISOString(),
+        revenue: row.revenue.toString(),
+      })),
+      meta: {
+        from: query.from,
+        to: query.to,
+        groupBy: query.groupBy,
       },
     };
   }
