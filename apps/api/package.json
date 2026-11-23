@@ -5,13 +5,15 @@
   "scripts": {
     "start": "nest start",
     "start:dev": "nest start --watch",
-    "start:prod": "node dist/main.js",
+    "start:prod": "node dist/src/main.js",
     "build": "nest build",
     "test": "jest --passWithNoTests",
     "prisma:generate": "dotenv -e ../../.env -- prisma generate --schema prisma/schema.prisma",
     "prisma:validate": "dotenv -e ../../.env -- prisma validate --schema prisma/schema.prisma",
     "prisma:format": "prisma format --schema prisma/schema.prisma",
     "prisma:seed": "dotenv -e ../../.env -- ts-node --transpile-only prisma/seed.ts",
+    "prisma:seed:compiled": "node dist-seed/prisma/seed.js",
+    "build:seed": "tsc -p tsconfig.seed.json",
     "prisma:migrate:dev": "dotenv -e ../../.env -- prisma migrate dev --schema prisma/schema.prisma",
     "prisma:migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy --schema prisma/schema.prisma"
   },
