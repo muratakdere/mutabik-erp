@@ -7,6 +7,8 @@ import { RevenueByPeriodResponse } from './types/revenue-by-period-response.type
 import { TopProductsResponse } from './types/top-products-response.type';
 import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { SalesByCustomerResponse } from './types/sales-by-customer-response.type';
+import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
+import { PurchasesBySupplierResponse } from './types/purchases-by-supplier-response.type';
 
 type TopProductRow = {
   productId: string;
@@ -23,6 +25,15 @@ type SalesByCustomerRow = {
   salesCount: bigint;
   soldQuantity: Prisma.Decimal;
   revenue: Prisma.Decimal;
+};
+
+type PurchasesBySupplierRow = {
+  supplierId: string;
+  code: string;
+  name: string;
+  invoiceCount: bigint;
+  purchasedQuantity: Prisma.Decimal;
+  cost: Prisma.Decimal;
 };
 
 @Injectable()
@@ -177,6 +188,80 @@ export class ReportsService {
         salesCount: Number(row.salesCount),
         soldQuantity: row.soldQuantity.toString(),
         revenue: row.revenue.toString(),
+      })),
+      meta: {
+        limit: query.limit,
+        sortBy: query.sortBy,
+        from: query.from ?? null,
+        to: query.to ?? null,
+      },
+    };
+  }
+
+  async purchasesBySupplier(
+    organizationId: string,
+    query: PurchasesBySupplierQueryDto,
+  ): Promise<PurchasesBySupplierResponse> {
+    const dateFilter = Prisma.sql`
+      ${query.from ? Prisma.sql`AND si."issuedAt" >= ${new Date(query.from)}` : Prisma.empty}
+      ${query.to ? Prisma.sql`AND si."issuedAt" <= ${new Date(query.to)}` : Prisma.empty}
+    `;
+    const orderBy =
+      query.sortBy === 'quantity'
+        ? Prisma.sql`"purchasedQuantity" DESC`
+        : Prisma.sql`"cost" DESC`;
+
+    const rows = await this.prisma.$queryRaw<PurchasesBySupplierRow[]>(Prisma.sql`
+      WITH issued_invoices AS (
+        SELECT
+          si."id",
+          si."supplierId",
+          si."grandTotal"
+        FROM "supplier_invoices" si
+        WHERE si."organizationId" = ${organizationId}
+          AND si."status" = 'ISSUED'
+          ${dateFilter}
+      ),
+      cost_by_supplier AS (
+        SELECT
+          "supplierId",
+          COUNT(*)::int AS "invoiceCount",
+          SUM("grandTotal") AS "cost"
+        FROM issued_invoices
+        GROUP BY "supplierId"
+      ),
+      quantity_by_supplier AS (
+        SELECT
+          ii."supplierId",
+          SUM(item."quantity") AS "purchasedQuantity"
+        FROM issued_invoices ii
+        INNER JOIN "supplier_invoice_items" item
+          ON item."supplierInvoiceId" = ii."id"
+        GROUP BY ii."supplierId"
+      )
+      SELECT
+        s."id" AS "supplierId",
+        s."code",
+        s."name",
+        c."invoiceCount",
+        COALESCE(q."purchasedQuantity", 0) AS "purchasedQuantity",
+        c."cost"
+      FROM cost_by_supplier c
+      INNER JOIN "suppliers" s ON s."id" = c."supplierId"
+      LEFT JOIN quantity_by_supplier q ON q."supplierId" = c."supplierId"
+      WHERE s."organizationId" = ${organizationId}
+      ORDER BY ${orderBy}
+      LIMIT ${query.limit}
+    `);
+
+    return {
+      data: rows.map((row) => ({
+        supplierId: row.supplierId,
+        code: row.code,
+        name: row.name,
+        invoiceCount: Number(row.invoiceCount),
+        purchasedQuantity: row.purchasedQuantity.toString(),
+        cost: row.cost.toString(),
       })),
       meta: {
         limit: query.limit,

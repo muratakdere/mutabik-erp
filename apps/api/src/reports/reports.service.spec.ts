@@ -5,6 +5,7 @@ import { TopProductsQueryDto } from './dto/top-products-query.dto';
 import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
 import { ReportsService } from './reports.service';
 import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
+import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
 
 describe('ReportsService', () => {
   it('aggregates issued invoice items by product within the tenant', async () => {
@@ -112,6 +113,46 @@ describe('ReportsService', () => {
       meta: {
         limit: 10,
         sortBy: 'revenue',
+        from: null,
+        to: null,
+      },
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('aggregates issued purchases by supplier without duplicating invoice cost', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          supplierId: 'supplier_1',
+          code: 'SUP-001',
+          name: 'Tedarikçi Ltd.',
+          invoiceCount: BigInt(2),
+          purchasedQuantity: new Prisma.Decimal('80'),
+          cost: new Prisma.Decimal('8000.00'),
+        },
+      ]),
+    } as unknown as PrismaService;
+    const service = new ReportsService(prisma);
+    const query = Object.assign(new PurchasesBySupplierQueryDto(), {
+      limit: 10,
+      sortBy: 'cost' as const,
+    });
+
+    await expect(service.purchasesBySupplier('org_1', query)).resolves.toEqual({
+      data: [
+        {
+          supplierId: 'supplier_1',
+          code: 'SUP-001',
+          name: 'Tedarikçi Ltd.',
+          invoiceCount: 2,
+          purchasedQuantity: '80',
+          cost: '8000',
+        },
+      ],
+      meta: {
+        limit: 10,
+        sortBy: 'cost',
         from: null,
         to: null,
       },

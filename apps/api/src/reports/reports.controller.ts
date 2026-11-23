@@ -13,6 +13,8 @@ import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
 import { RevenueByPeriodResponse } from './types/revenue-by-period-response.type';
 import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { SalesByCustomerResponse } from './types/sales-by-customer-response.type';
+import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
+import { PurchasesBySupplierResponse } from './types/purchases-by-supplier-response.type';
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
@@ -42,5 +44,13 @@ export class ReportsController {
     @Query() query: SalesByCustomerQueryDto,
   ): Promise<SalesByCustomerResponse> {
     return this.reportsService.salesByCustomer(organization.id, query);
+  }
+
+  @Get('purchases-by-supplier')
+  purchasesBySupplier(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: PurchasesBySupplierQueryDto,
+  ): Promise<PurchasesBySupplierResponse> {
+    return this.reportsService.purchasesBySupplier(organization.id, query);
   }
 }
