@@ -15,6 +15,8 @@ import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { SalesByCustomerResponse } from './types/sales-by-customer-response.type';
 import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
 import { PurchasesBySupplierResponse } from './types/purchases-by-supplier-response.type';
+import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto';
+import { InventoryValuationResponse } from './types/inventory-valuation-response.type';
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
@@ -52,5 +54,13 @@ export class ReportsController {
     @Query() query: PurchasesBySupplierQueryDto,
   ): Promise<PurchasesBySupplierResponse> {
     return this.reportsService.purchasesBySupplier(organization.id, query);
+  }
+
+  @Get('inventory-valuation')
+  inventoryValuation(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: InventoryValuationQueryDto,
+  ): Promise<InventoryValuationResponse> {
+    return this.reportsService.inventoryValuation(organization.id, query);
   }
 }

@@ -6,6 +6,7 @@ import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
 import { ReportsService } from './reports.service';
 import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
+import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto';
 
 describe('ReportsService', () => {
   it('aggregates issued invoice items by product within the tenant', async () => {
@@ -155,6 +156,63 @@ describe('ReportsService', () => {
         sortBy: 'cost',
         from: null,
         to: null,
+      },
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('calculates inventory valuation with paginated product and warehouse rows', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          productId: 'product_1',
+          sku: 'SKU-001',
+          productName: 'Kalem',
+          warehouseId: 'warehouse_1',
+          warehouseCode: 'IST-01',
+          warehouseName: 'Istanbul',
+          onHand: new Prisma.Decimal('100'),
+          reserved: new Prisma.Decimal('20'),
+          available: new Prisma.Decimal('80'),
+          unitCost: new Prisma.Decimal('10'),
+          onHandValue: new Prisma.Decimal('1000'),
+          availableValue: new Prisma.Decimal('800'),
+          total: BigInt(1),
+          totalOnHandValue: new Prisma.Decimal('1000'),
+          totalAvailableValue: new Prisma.Decimal('800'),
+        },
+      ]),
+    } as unknown as PrismaService;
+    const service = new ReportsService(prisma);
+    const query = Object.assign(new InventoryValuationQueryDto(), {
+      page: 1,
+      limit: 20,
+    });
+
+    await expect(service.inventoryValuation('org_1', query)).resolves.toEqual({
+      data: [
+        {
+          productId: 'product_1',
+          sku: 'SKU-001',
+          productName: 'Kalem',
+          warehouseId: 'warehouse_1',
+          warehouseCode: 'IST-01',
+          warehouseName: 'Istanbul',
+          onHand: '100',
+          reserved: '20',
+          available: '80',
+          unitCost: '10',
+          onHandValue: '1000',
+          availableValue: '800',
+        },
+      ],
+      meta: {
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1,
+        totalOnHandValue: '1000',
+        totalAvailableValue: '800',
       },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);

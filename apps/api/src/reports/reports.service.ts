@@ -9,6 +9,8 @@ import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { SalesByCustomerResponse } from './types/sales-by-customer-response.type';
 import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
 import { PurchasesBySupplierResponse } from './types/purchases-by-supplier-response.type';
+import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto';
+import { InventoryValuationResponse } from './types/inventory-valuation-response.type';
 
 type TopProductRow = {
   productId: string;
@@ -34,6 +36,24 @@ type PurchasesBySupplierRow = {
   invoiceCount: bigint;
   purchasedQuantity: Prisma.Decimal;
   cost: Prisma.Decimal;
+};
+
+type InventoryValuationRow = {
+  productId: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  onHand: Prisma.Decimal;
+  reserved: Prisma.Decimal;
+  available: Prisma.Decimal;
+  unitCost: Prisma.Decimal;
+  onHandValue: Prisma.Decimal;
+  availableValue: Prisma.Decimal;
+  total: bigint;
+  totalOnHandValue: Prisma.Decimal;
+  totalAvailableValue: Prisma.Decimal;
 };
 
 @Injectable()
@@ -268,6 +288,78 @@ export class ReportsService {
         sortBy: query.sortBy,
         from: query.from ?? null,
         to: query.to ?? null,
+      },
+    };
+  }
+
+  async inventoryValuation(
+    organizationId: string,
+    query: InventoryValuationQueryDto,
+  ): Promise<InventoryValuationResponse> {
+    const offset = (query.page - 1) * query.limit;
+    const warehouseFilter = query.warehouseId
+      ? Prisma.sql`AND ib."warehouseId" = ${query.warehouseId}`
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<InventoryValuationRow[]>(Prisma.sql`
+      WITH valuation AS (
+        SELECT
+          p."id" AS "productId",
+          p."sku",
+          p."name" AS "productName",
+          w."id" AS "warehouseId",
+          w."code" AS "warehouseCode",
+          w."name" AS "warehouseName",
+          ib."onHand",
+          ib."reserved",
+          ib."onHand" - ib."reserved" AS "available",
+          p."purchasePrice" AS "unitCost",
+          ib."onHand" * p."purchasePrice" AS "onHandValue",
+          (ib."onHand" - ib."reserved") * p."purchasePrice" AS "availableValue"
+        FROM "inventory_balances" ib
+        INNER JOIN "products" p
+          ON p."id" = ib."productId"
+         AND p."organizationId" = ib."organizationId"
+        INNER JOIN "warehouses" w
+          ON w."id" = ib."warehouseId"
+         AND w."organizationId" = ib."organizationId"
+        WHERE ib."organizationId" = ${organizationId}
+          ${warehouseFilter}
+      )
+      SELECT
+        valuation.*,
+        COUNT(*) OVER() AS "total",
+        COALESCE(SUM("onHandValue") OVER(), 0) AS "totalOnHandValue",
+        COALESCE(SUM("availableValue") OVER(), 0) AS "totalAvailableValue"
+      FROM valuation
+      ORDER BY "productName" ASC, "warehouseName" ASC
+      OFFSET ${offset}
+      LIMIT ${query.limit}
+    `);
+
+    const total = Number(rows[0]?.total ?? 0);
+    return {
+      data: rows.map((row) => ({
+        productId: row.productId,
+        sku: row.sku,
+        productName: row.productName,
+        warehouseId: row.warehouseId,
+        warehouseCode: row.warehouseCode,
+        warehouseName: row.warehouseName,
+        onHand: row.onHand.toString(),
+        reserved: row.reserved.toString(),
+        available: row.available.toString(),
+        unitCost: row.unitCost.toString(),
+        onHandValue: row.onHandValue.toString(),
+        availableValue: row.availableValue.toString(),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+        totalOnHandValue: rows[0]?.totalOnHandValue.toString() ?? '0',
+        totalAvailableValue: rows[0]?.totalAvailableValue.toString() ?? '0',
       },
     };
   }
