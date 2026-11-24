@@ -6,10 +6,48 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage(`Form hazırlandı: ${email}`);
+    setMessage('');
+    setError('');
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api'}/auth/login`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ email, password }),
+        },
+      );
+
+      const data = (await response.json()) as {
+        user?: { firstName?: string };
+        message?: string | string[];
+      };
+
+      if (!response.ok) {
+        const apiMessage = Array.isArray(data.message)
+          ? data.message.join(', ')
+          : data.message;
+        throw new Error(apiMessage ?? 'Giriş yapılamadı.');
+      }
+
+      setMessage(`Hoş geldiniz${data.user?.firstName ? `, ${data.user.firstName}` : ''}.`);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Beklenmeyen bir hata oluştu.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -59,16 +97,23 @@ export default function LoginPage() {
           </div>
 
           <button
-            className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+            className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={isSubmitting}
             type="submit"
           >
-            Giriş yap
+            {isSubmitting ? 'Giriş yapılıyor...' : 'Giriş yap'}
           </button>
         </form>
 
-        {message ? (
+        {message && !error ? (
           <p className="mt-5 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
             {message}
+          </p>
+        ) : null}
+
+        {error ? (
+          <p className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
           </p>
         ) : null}
       </section>
