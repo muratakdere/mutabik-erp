@@ -1,7 +1,9 @@
 import { redis } from '@/lib/redis';
+import { connection } from 'next/server';
 
 export async function GET() {
   try {
+    await connection();
     await redis.ping();
 
     return Response.json({
