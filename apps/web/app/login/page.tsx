@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import { useAuth } from '../providers';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -8,6 +9,7 @@ export default function LoginPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { login } = useAuth();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -16,29 +18,8 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api'}/auth/login`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ email, password }),
-        },
-      );
-
-      const data = (await response.json()) as {
-        user?: { firstName?: string };
-        message?: string | string[];
-      };
-
-      if (!response.ok) {
-        const apiMessage = Array.isArray(data.message)
-          ? data.message.join(', ')
-          : data.message;
-        throw new Error(apiMessage ?? 'Giriş yapılamadı.');
-      }
-
-      setMessage(`Hoş geldiniz${data.user?.firstName ? `, ${data.user.firstName}` : ''}.`);
+      await login(email, password);
+      setMessage('Giriş başarılı.');
     } catch (requestError) {
       setError(
         requestError instanceof Error
