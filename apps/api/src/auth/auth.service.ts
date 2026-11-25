@@ -160,7 +160,7 @@ export class AuthService {
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const refreshTokenHash = this.tokenService.hashRefreshToken(refreshToken);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const lockedTokens = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id"
         FROM "refresh_tokens"
@@ -190,7 +190,7 @@ export class AuthService {
           where: { familyId: storedToken.familyId, revokedAt: null },
           data: { revokedAt: new Date() },
         });
-        throw new UnauthorizedException('Refresh token reuse detected.');
+        return { kind: 'reused' as const };
       }
 
       const nextRefreshToken = this.tokenService.createRefreshToken();
@@ -216,10 +216,19 @@ export class AuthService {
       });
 
       return {
-        accessToken: this.tokenService.createAccessToken(storedToken.userId),
-        refreshToken: nextRefreshToken,
+        kind: 'rotated' as const,
+        tokens: {
+          accessToken: this.tokenService.createAccessToken(storedToken.userId),
+          refreshToken: nextRefreshToken,
+        },
       };
     });
+
+    if (result.kind === 'reused') {
+      throw new UnauthorizedException('Refresh token reuse detected.');
+    }
+
+    return result.tokens;
   }
 
   async logout(refreshToken?: string): Promise<void> {

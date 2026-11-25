@@ -232,6 +232,10 @@ describe('AuthService', () => {
     await expect(service.refresh('old-refresh-token')).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { familyId: 'family_1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
   });
 
   it('revokes the current refresh token on logout', async () => {

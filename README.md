@@ -102,7 +102,7 @@ Run API tests:
 npm run test:api
 ```
 
-The warehouse transfer concurrency test uses a separate PostgreSQL database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
+The PostgreSQL integration tests use a separate database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
 
 ```powershell
 $pgUser = (docker compose exec -T postgres printenv POSTGRES_USER).Trim()
@@ -115,7 +115,7 @@ $env:DATABASE_URL = $testDbUrl
 docker run --rm --network mutabik-erp_default --env DATABASE_URL mutabik-api-integration npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
 Remove-Item Env:DATABASE_URL
 $env:INTEGRATION_TEST_DATABASE_URL = $testDbUrl
-docker run --rm --network mutabik-erp_default --env INTEGRATION_TEST_DATABASE_URL mutabik-api-integration npm test -w @mutabik/api -- --runInBand --runTestsByPath src/inventory/inventory-transfers.integration.spec.ts
+docker run --rm --network mutabik-erp_default --env INTEGRATION_TEST_DATABASE_URL mutabik-api-integration npm test -w @mutabik/api -- --runInBand --runTestsByPath src/inventory/inventory-transfers.integration.spec.ts src/auth/auth-refresh.integration.spec.ts
 Remove-Item Env:INTEGRATION_TEST_DATABASE_URL
 ```
 
