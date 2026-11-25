@@ -1,4 +1,8 @@
-import { createSession } from '@/lib/session-store';
+import {
+  createSession,
+  deleteSession,
+  removeSessionAndGetRefreshToken,
+} from '@/lib/session-store';
 import { SESSION_ABSOLUTE_TIMEOUT_SECONDS } from '@/lib/session-policy';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -65,6 +69,7 @@ async function revokeRefreshToken(refreshToken: string) {
       method: 'POST',
       headers: { Cookie: `refresh_token=${refreshToken}` },
       cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
     });
   } catch {
     // Do not pass the upstream refresh cookie through to the browser.
@@ -138,7 +143,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let sessionId: string;
+  let sessionId = '';
+  let previousRefreshToken: string | null = null;
   try {
     ({ sessionId } = await createSession({
       userId: responseBody.user.id,
@@ -146,13 +152,22 @@ export async function POST(request: NextRequest) {
       accessTokenExpiresAt,
       refreshToken,
     }));
+    const previousSessionId = request.cookies.get(sessionCookieName)?.value;
+    if (previousSessionId && previousSessionId !== sessionId) {
+      previousRefreshToken = await removeSessionAndGetRefreshToken(previousSessionId);
+    }
   } catch {
+    if (sessionId) {
+      await deleteSession(sessionId, responseBody.user.id).catch(() => undefined);
+    }
     await revokeRefreshToken(refreshToken);
     return NextResponse.json(
       { message: 'Could not create a secure session.' },
       { status: 503 },
     );
   }
+
+  if (previousRefreshToken) await revokeRefreshToken(previousRefreshToken);
 
   const response = NextResponse.json(
     {

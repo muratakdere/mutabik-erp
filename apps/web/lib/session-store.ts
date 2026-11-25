@@ -59,6 +59,18 @@ const MUTATE_SESSION_SCRIPT = `
   return updated
 `;
 
+const REMOVE_SESSION_SCRIPT = `
+  local serialized = redis.call('GET', KEYS[1])
+  if not serialized then return nil end
+
+  local decoded, record = pcall(cjson.decode, serialized)
+  redis.call('DEL', KEYS[1])
+  if decoded and type(record) == 'table' and type(record.userId) == 'string' then
+    redis.call('SREM', ARGV[1] .. record.userId, ARGV[2])
+  end
+  return serialized
+`;
+
 export type CreateSessionInput = SessionTokens & {
   userId: string;
   accessTokenExpiresAt: number;
@@ -154,6 +166,30 @@ export async function deleteSession(sessionId: string, userId: string) {
     .del(sessionKey(sessionId))
     .srem(userSessionsKey(userId), sessionId)
     .exec();
+}
+
+export async function removeSessionAndGetRefreshToken(
+  sessionId: string,
+): Promise<string | null> {
+  const serialized = await redis.eval(
+    REMOVE_SESSION_SCRIPT,
+    1,
+    sessionKey(sessionId),
+    USER_SESSIONS_KEY_PREFIX,
+    sessionId,
+  );
+  if (serialized === null) return null;
+  if (typeof serialized !== 'string') {
+    throw new Error('Unexpected Redis session removal response.');
+  }
+
+  try {
+    const record = JSON.parse(serialized) as SessionRecord;
+    return decryptSessionTokens(record.encryptedTokens).refreshToken;
+  } catch {
+    // The old session is already gone; an unreadable token cannot be revoked.
+    return null;
+  }
 }
 
 export async function updateSessionTokens(

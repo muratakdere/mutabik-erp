@@ -113,6 +113,8 @@ try { npm.cmd test -w web } finally { Remove-Item Env:REDIS_TEST_URL }
 
 These tests create unique session IDs and remove their own records. Session touches, token rotation, and organization changes update Redis atomically so stale requests cannot overwrite unrelated session fields.
 
+On a successful BFF login, a new opaque session ID is issued. If the request carries an older session cookie, that Redis session is removed atomically and its refresh token is sent for revocation. Failed logins keep the existing session. This applies to the cookie in the current browser; sessions on other devices remain separate.
+
 The PostgreSQL integration tests use a separate database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
 
 ```powershell
