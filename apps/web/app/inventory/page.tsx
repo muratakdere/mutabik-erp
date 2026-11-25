@@ -48,18 +48,85 @@ type AdjustmentResult = {
   available: string;
 };
 
+type MovementFilters = {
+  warehouseId: string;
+  type: string;
+  from: string;
+  to: string;
+};
+
+type InventoryMovementList = {
+  data: Array<{
+    id: string;
+    type: string;
+    quantity: string;
+    onHandDelta: string;
+    reservedDelta: string;
+    reason: string | null;
+    createdAt: string;
+    product: { id: string; sku: string; name: string };
+    warehouse: { id: string; code: string; name: string };
+  }>;
+  meta: { page: number; limit: number; total: number; totalPages: number };
+};
+
+type MovementState =
+  | { organizationId: string; page: number; filtersKey: string; status: 'loading' }
+  | {
+      organizationId: string;
+      page: number;
+      filtersKey: string;
+      status: 'success';
+      data: InventoryMovementList;
+    }
+  | {
+      organizationId: string;
+      page: number;
+      filtersKey: string;
+      status: 'error';
+      message: string;
+    };
+
+const movementLabels: Record<string, string> = {
+  PURCHASE_RECEIPT: 'Satın alma kabulü',
+  SALE_SHIPMENT: 'Satış sevkiyatı',
+  CUSTOMER_RETURN: 'Müşteri iadesi',
+  SUPPLIER_RETURN: 'Tedarikçi iadesi',
+  TRANSFER_IN: 'Depo transfer girişi',
+  TRANSFER_OUT: 'Depo transfer çıkışı',
+  ADJUSTMENT: 'Stok düzeltmesi',
+  RESERVATION: 'Stok rezervasyonu',
+  RESERVATION_RELEASE: 'Rezervasyon kaldırma',
+};
+
 function formatQuantity(value: string) {
   return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(
     Number(value),
   );
 }
 
+function toLocalDateBoundary(value: string, endOfDay: boolean) {
+  const date = new Date(`${value}T00:00:00`);
+  if (endOfDay) date.setHours(23, 59, 59, 999);
+  return date.toISOString();
+}
+
 export default function InventoryPage() {
   const { user, activeOrganizationId, isLoading } = useAuth();
   const router = useRouter();
   const [page, setPage] = useState(1);
+  const [movementPage, setMovementPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [inventoryState, setInventoryState] = useState<InventoryState | null>(null);
+  const [movementState, setMovementState] = useState<MovementState | null>(null);
+  const [movementFilters, setMovementFilters] = useState<MovementFilters>({
+    warehouseId: '',
+    type: '',
+    from: '',
+    to: '',
+  });
+  const [appliedMovementFilters, setAppliedMovementFilters] =
+    useState<MovementFilters>(movementFilters);
   const [productSearch, setProductSearch] = useState('');
   const [selectedProductId, setSelectedProductId] = useState('');
   const [selectedWarehouseId, setSelectedWarehouseId] = useState('');
@@ -128,6 +195,71 @@ export default function InventoryPage() {
     return () => abortController.abort();
   }, [activeOrganizationId, page, refreshKey]);
 
+  const filtersKey = JSON.stringify(appliedMovementFilters);
+
+  useEffect(() => {
+    if (!activeOrganizationId) {
+      return;
+    }
+
+    const organizationId = activeOrganizationId;
+    const requestedPage = movementPage;
+    const requestedFilters = appliedMovementFilters;
+    const requestedFiltersKey = filtersKey;
+    const abortController = new AbortController();
+
+    async function loadMovements() {
+      try {
+        const query = new URLSearchParams({ page: String(requestedPage) });
+        for (const [key, value] of Object.entries(requestedFilters)) {
+          if (!value) continue;
+          if (key === 'from') {
+            query.set(key, toLocalDateBoundary(value, false));
+          } else if (key === 'to') {
+            query.set(key, toLocalDateBoundary(value, true));
+          } else {
+            query.set(key, value);
+          }
+        }
+        const response = await fetch(`/api/inventory/movements?${query}`, {
+          cache: 'no-store',
+          signal: abortController.signal,
+        });
+        const data = (await response.json().catch(() => null)) as
+          | (InventoryMovementList & { message?: string })
+          | null;
+
+        if (!response.ok || !data) {
+          throw new Error(data?.message ?? 'Stok hareketleri alınamadı.');
+        }
+
+        setMovementState({
+          organizationId,
+          page: requestedPage,
+          filtersKey: requestedFiltersKey,
+          status: 'success',
+          data,
+        });
+      } catch (error) {
+        if (!abortController.signal.aborted) {
+          setMovementState({
+            organizationId,
+            page: requestedPage,
+            filtersKey: requestedFiltersKey,
+            status: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Stok hareketleri alınamadı.',
+          });
+        }
+      }
+    }
+
+    void loadMovements();
+    return () => abortController.abort();
+  }, [activeOrganizationId, appliedMovementFilters, filtersKey, movementPage, refreshKey]);
+
   useEffect(() => {
     if (!activeOrganizationId) {
       return;
@@ -186,6 +318,20 @@ export default function InventoryPage() {
       ? optionsState
       : activeOrganizationId
         ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies AdjustmentOptionsState)
+        : null;
+
+  const currentMovementState =
+    movementState?.organizationId === activeOrganizationId &&
+    movementState.page === movementPage &&
+    movementState.filtersKey === filtersKey
+      ? movementState
+      : activeOrganizationId
+        ? ({
+            organizationId: activeOrganizationId,
+            page: movementPage,
+            filtersKey,
+            status: 'loading',
+          } satisfies MovementState)
         : null;
 
   async function handleAdjustmentSubmit(event: FormEvent<HTMLFormElement>) {
@@ -478,6 +624,198 @@ export default function InventoryPage() {
             ) : null}
           </section>
         )}
+
+        {activeOrganizationId ? (
+          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-slate-900">Stok hareket geçmişi</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Her kayıt bir stok olayını gösterir; fiziksel stok değişimi ile rezervasyon değişimi ayrı tutulur.
+            </p>
+
+            <form
+              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setMovementPage(1);
+                setAppliedMovementFilters({ ...movementFilters });
+              }}
+            >
+              <label className="text-sm font-medium text-slate-700">
+                Depo
+                <select
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900"
+                  onChange={(event) =>
+                    setMovementFilters((current) => ({
+                      ...current,
+                      warehouseId: event.target.value,
+                    }))
+                  }
+                  value={movementFilters.warehouseId}
+                >
+                  <option value="">Tüm depolar</option>
+                  {currentOptionsState?.status === 'success'
+                    ? currentOptionsState.data.warehouses.map((warehouse) => (
+                        <option key={warehouse.id} value={warehouse.id}>
+                          {warehouse.name}
+                        </option>
+                      ))
+                    : null}
+                </select>
+              </label>
+              <label className="text-sm font-medium text-slate-700">
+                Hareket türü
+                <select
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900"
+                  onChange={(event) =>
+                    setMovementFilters((current) => ({
+                      ...current,
+                      type: event.target.value,
+                    }))
+                  }
+                  value={movementFilters.type}
+                >
+                  <option value="">Tüm türler</option>
+                  {Object.entries(movementLabels).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-medium text-slate-700">
+                Başlangıç tarihi
+                <input
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900"
+                  onChange={(event) =>
+                    setMovementFilters((current) => ({
+                      ...current,
+                      from: event.target.value,
+                    }))
+                  }
+                  type="date"
+                  value={movementFilters.from}
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-700">
+                Bitiş tarihi
+                <input
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900"
+                  onChange={(event) =>
+                    setMovementFilters((current) => ({
+                      ...current,
+                      to: event.target.value,
+                    }))
+                  }
+                  type="date"
+                  value={movementFilters.to}
+                />
+              </label>
+              <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
+                <button
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+                  type="submit"
+                >
+                  Filtreleri uygula
+                </button>
+                <button
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                  onClick={() => {
+                    const emptyFilters = { warehouseId: '', type: '', from: '', to: '' };
+                    setMovementFilters(emptyFilters);
+                    setAppliedMovementFilters(emptyFilters);
+                    setMovementPage(1);
+                  }}
+                  type="button"
+                >
+                  Temizle
+                </button>
+              </div>
+            </form>
+
+            {currentMovementState?.status === 'loading' ? (
+              <p className="mt-5 text-sm text-slate-600">Stok hareketleri yükleniyor...</p>
+            ) : null}
+            {currentMovementState?.status === 'error' ? (
+              <p className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                {currentMovementState.message}
+              </p>
+            ) : null}
+            {currentMovementState?.status === 'success' ? (
+              <>
+                <p className="mt-5 text-sm text-slate-600">
+                  Toplam {currentMovementState.data.meta.total} hareket · Sayfa{' '}
+                  {currentMovementState.data.meta.page} / {currentMovementState.data.meta.totalPages || 1}
+                </p>
+                {currentMovementState.data.data.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-600">
+                    Seçilen filtrelerde stok hareketi bulunmuyor.
+                  </p>
+                ) : (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full min-w-[940px] text-left text-sm">
+                      <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="pb-3 pr-4 font-medium">Tarih</th>
+                          <th className="pb-3 pr-4 font-medium">Hareket</th>
+                          <th className="pb-3 pr-4 font-medium">Ürün / depo</th>
+                          <th className="pb-3 pr-4 font-medium">Miktar</th>
+                          <th className="pb-3 pr-4 font-medium">Eldeki Δ</th>
+                          <th className="pb-3 pr-4 font-medium">Rezerve Δ</th>
+                          <th className="pb-3 font-medium">Neden</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {currentMovementState.data.data.map((movement) => (
+                          <tr key={movement.id}>
+                            <td className="py-3 pr-4 text-slate-700">
+                              {new Intl.DateTimeFormat('tr-TR', {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              }).format(new Date(movement.createdAt))}
+                            </td>
+                            <td className="py-3 pr-4 font-medium text-slate-900">
+                              {movementLabels[movement.type] ?? movement.type}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <p className="font-medium text-slate-900">{movement.product.name}</p>
+                              <p className="text-xs text-slate-500">
+                                {movement.product.sku} · {movement.warehouse.name}
+                              </p>
+                            </td>
+                            <td className="py-3 pr-4 text-slate-700">{formatQuantity(movement.quantity)}</td>
+                            <td className="py-3 pr-4 text-slate-700">{formatQuantity(movement.onHandDelta)}</td>
+                            <td className="py-3 pr-4 text-slate-700">{formatQuantity(movement.reservedDelta)}</td>
+                            <td className="py-3 text-slate-700">{movement.reason ?? '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <button
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={currentMovementState.data.meta.page <= 1}
+                    onClick={() => setMovementPage((currentPage) => currentPage - 1)}
+                    type="button"
+                  >
+                    Önceki
+                  </button>
+                  <button
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={
+                      currentMovementState.data.meta.totalPages === 0 ||
+                      currentMovementState.data.meta.page >= currentMovementState.data.meta.totalPages
+                    }
+                    onClick={() => setMovementPage((currentPage) => currentPage + 1)}
+                    type="button"
+                  >
+                    Sonraki
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
       </div>
     </main>
   );
