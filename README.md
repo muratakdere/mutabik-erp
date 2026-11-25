@@ -102,6 +102,8 @@ Run API tests:
 npm run test:api
 ```
 
+API rate limits are stored in Redis. Login attempts are grouped by normalized email; authenticated requests and known refresh tokens are grouped by user ID. Invalid tokens or requests without an account identifier fall back to the source IP. This prevents different users behind the same BFF instance from sharing one rate limit bucket. Before production, add a trusted client IP limit at the web edge to address attempts spread across many email addresses; do not trust a client supplied `X-Forwarded-For` header directly.
+
 The PostgreSQL integration tests use a separate database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
 
 ```powershell

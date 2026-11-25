@@ -3,13 +3,17 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { Request } from 'express';
 import { AuthModule } from './auth/auth.module';
+import { TokenService } from './auth/token.service';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CustomersModule } from './customers/customers.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { CustomerReturnsModule } from './returns/customer-returns.module';
 import { PrismaModule } from './common/database/prisma.module';
+import { PrismaService } from './common/database/prisma.service';
+import { createRateLimitTracker } from './common/rate-limit-tracker';
 import { HealthModule } from './health/health.module';
 import { GoodsReceiptsModule } from './goods-receipts/goods-receipts.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -30,20 +34,29 @@ import { WarehousesModule } from './warehouses/warehouses.module';
       isGlobal: true,
     }),
     ThrottlerModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        throttlers: [
-          {
-            name: 'default',
-            ttl: 60_000,
-            limit: 60,
-          },
-        ],
-        storage: new ThrottlerStorageRedisService(
-          configService.getOrThrow<string>('REDIS_URL'),
-        ),
-      }),
+      imports: [ConfigModule, PrismaModule, AuthModule],
+      inject: [ConfigService, TokenService, PrismaService],
+      useFactory: (
+        configService: ConfigService,
+        tokenService: TokenService,
+        prisma: PrismaService,
+      ) => {
+        const tracker = createRateLimitTracker(tokenService, prisma);
+        return {
+          throttlers: [
+            {
+              name: 'default',
+              ttl: 60_000,
+              limit: 60,
+            },
+          ],
+          getTracker: (request: Record<string, unknown>) =>
+            tracker(request as unknown as Request),
+          storage: new ThrottlerStorageRedisService(
+            configService.getOrThrow<string>('REDIS_URL'),
+          ),
+        };
+      },
     }),
     PrismaModule,
     AuditLogsModule,
