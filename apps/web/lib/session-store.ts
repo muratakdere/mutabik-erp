@@ -18,6 +18,47 @@ const SESSION_KEY_PREFIX = 'mutabik:session:';
 const USER_SESSIONS_KEY_PREFIX = 'mutabik:user-sessions:';
 const LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60 * 1000;
 
+// Redis runs each script atomically, so a stale request cannot overwrite a
+// newer token rotation or organization selection with an old full record.
+const MUTATE_SESSION_SCRIPT = `
+  local key = KEYS[1]
+  local serialized = redis.call('GET', key)
+  if not serialized then return nil end
+
+  local record = cjson.decode(serialized)
+  if ARGV[9] ~= '' and record.userId ~= ARGV[9] then return nil end
+
+  local now = tonumber(ARGV[1])
+  local idleSeconds = tonumber(ARGV[2])
+  local absoluteRemaining = math.floor((record.absoluteExpiresAt - now) / 1000)
+  if absoluteRemaining <= 0 or record.lastSeenAt + idleSeconds * 1000 <= now then
+    redis.call('DEL', key)
+    redis.call('SREM', ARGV[7] .. record.userId, ARGV[8])
+    return nil
+  end
+
+  local ttl = math.min(idleSeconds, absoluteRemaining)
+  local action = ARGV[4]
+  if action == 'touch' then
+    if record.lastSeenAt + tonumber(ARGV[3]) > now then
+      if redis.call('EXPIRE', key, ttl) == 0 then return nil end
+      return serialized
+    end
+    record.lastSeenAt = now
+  elseif action == 'tokens' then
+    record.encryptedTokens = ARGV[5]
+    record.accessTokenExpiresAt = tonumber(ARGV[6])
+  elseif action == 'organization' then
+    record.activeOrganizationId = ARGV[5]
+  else
+    return redis.error_reply('Unknown session mutation')
+  end
+
+  local updated = cjson.encode(record)
+  if not redis.call('SET', key, updated, 'EX', ttl, 'XX') then return nil end
+  return updated
+`;
+
 export type CreateSessionInput = SessionTokens & {
   userId: string;
   accessTokenExpiresAt: number;
@@ -33,6 +74,35 @@ function sessionKey(sessionId: string): string {
 
 function userSessionsKey(userId: string): string {
   return `${USER_SESSIONS_KEY_PREFIX}${userId}`;
+}
+
+async function mutateSession(
+  sessionId: string,
+  action: 'touch' | 'tokens' | 'organization',
+  value = '',
+  accessTokenExpiresAt = 0,
+  expectedUserId = '',
+): Promise<SessionRecord | null> {
+  const serialized = await redis.eval(
+    MUTATE_SESSION_SCRIPT,
+    1,
+    sessionKey(sessionId),
+    String(Date.now()),
+    String(SESSION_IDLE_TIMEOUT_SECONDS),
+    String(LAST_SEEN_WRITE_INTERVAL_MS),
+    action,
+    value,
+    String(accessTokenExpiresAt),
+    USER_SESSIONS_KEY_PREFIX,
+    sessionId,
+    expectedUserId,
+  );
+
+  if (serialized === null) return null;
+  if (typeof serialized !== 'string') {
+    throw new Error('Unexpected Redis session mutation response.');
+  }
+  return JSON.parse(serialized) as SessionRecord;
 }
 
 export async function createSession(input: CreateSessionInput) {
@@ -67,36 +137,8 @@ export async function createSession(input: CreateSessionInput) {
 }
 
 export async function getSession(sessionId: string): Promise<ActiveSession | null> {
-  const key = sessionKey(sessionId);
-  const serialized = await redis.get(key);
-
-  if (!serialized) {
-    return null;
-  }
-
-  const record = JSON.parse(serialized) as SessionRecord;
-  const now = Date.now();
-
-  if (
-    record.absoluteExpiresAt <= now ||
-    record.lastSeenAt + SESSION_IDLE_TIMEOUT_SECONDS * 1000 <= now
-  ) {
-    await deleteSession(sessionId, record.userId);
-    return null;
-  }
-
-  const remainingTtl = getSessionTtlSeconds(record, now);
-  if (remainingTtl === 0) {
-    await deleteSession(sessionId, record.userId);
-    return null;
-  }
-
-  if (record.lastSeenAt + LAST_SEEN_WRITE_INTERVAL_MS <= now) {
-    record.lastSeenAt = now;
-    await redis.set(key, JSON.stringify(record), 'EX', remainingTtl, 'XX');
-  } else {
-    await redis.expire(key, remainingTtl);
-  }
+  const record = await mutateSession(sessionId, 'touch');
+  if (!record) return null;
 
   const { encryptedTokens, ...session } = record;
 
@@ -119,36 +161,14 @@ export async function updateSessionTokens(
   session: ActiveSession,
   tokens: SessionTokens & { accessTokenExpiresAt: number },
 ): Promise<boolean> {
-  const now = Date.now();
-  const metadata: Omit<ActiveSession, 'accessToken' | 'refreshToken'> = {
-    userId: session.userId,
-    accessTokenExpiresAt: session.accessTokenExpiresAt,
-    activeOrganizationId: session.activeOrganizationId,
-    createdAt: session.createdAt,
-    lastSeenAt: session.lastSeenAt,
-    absoluteExpiresAt: session.absoluteExpiresAt,
-  };
-  const record: SessionRecord = {
-    ...metadata,
-    encryptedTokens: encryptSessionTokens(tokens),
-    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-  };
-  const ttlSeconds = getSessionTtlSeconds(record, now);
-
-  if (ttlSeconds === 0) {
-    await deleteSession(sessionId, session.userId);
-    return false;
-  }
-
-  const result = await redis.set(
-    sessionKey(sessionId),
-    JSON.stringify(record),
-    'EX',
-    ttlSeconds,
-    'XX',
+  const record = await mutateSession(
+    sessionId,
+    'tokens',
+    encryptSessionTokens(tokens),
+    tokens.accessTokenExpiresAt,
+    session.userId,
   );
-
-  return result === 'OK';
+  return record !== null;
 }
 
 export async function updateActiveOrganization(
@@ -156,33 +176,12 @@ export async function updateActiveOrganization(
   session: ActiveSession,
   organizationId: string,
 ): Promise<boolean> {
-  const now = Date.now();
-  const record: SessionRecord = {
-    userId: session.userId,
-    encryptedTokens: encryptSessionTokens({
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
-    }),
-    accessTokenExpiresAt: session.accessTokenExpiresAt,
-    activeOrganizationId: organizationId,
-    createdAt: session.createdAt,
-    lastSeenAt: session.lastSeenAt,
-    absoluteExpiresAt: session.absoluteExpiresAt,
-  };
-  const ttlSeconds = getSessionTtlSeconds(record, now);
-
-  if (ttlSeconds === 0) {
-    await deleteSession(sessionId, session.userId);
-    return false;
-  }
-
-  const result = await redis.set(
-    sessionKey(sessionId),
-    JSON.stringify(record),
-    'EX',
-    ttlSeconds,
-    'XX',
+  const record = await mutateSession(
+    sessionId,
+    'organization',
+    organizationId,
+    0,
+    session.userId,
   );
-
-  return result === 'OK';
+  return record !== null;
 }

@@ -104,6 +104,15 @@ npm run test:api
 
 API rate limits are stored in Redis. Login attempts are grouped by normalized email; authenticated requests and known refresh tokens are grouped by user ID. Invalid tokens or requests without an account identifier fall back to the source IP. This prevents different users behind the same BFF instance from sharing one rate limit bucket. Before production, add a trusted client IP limit at the web edge to address attempts spread across many email addresses; do not trust a client supplied `X-Forwarded-For` header directly.
 
+Run BFF session integration tests against the separate local Redis database 15 (PowerShell):
+
+```powershell
+$env:REDIS_TEST_URL = 'redis://127.0.0.1:6379/15'
+try { npm.cmd test -w web } finally { Remove-Item Env:REDIS_TEST_URL }
+```
+
+These tests create unique session IDs and remove their own records. Session touches, token rotation, and organization changes update Redis atomically so stale requests cannot overwrite unrelated session fields.
+
 The PostgreSQL integration tests use a separate database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
 
 ```powershell
