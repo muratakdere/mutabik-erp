@@ -12,18 +12,24 @@ import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { ChangeReservationDto } from './dto/change-reservation.dto';
 import { ListInventoryBalancesQueryDto } from './dto/list-inventory-balances-query.dto';
 import { ListInventoryMovementsQueryDto } from './dto/list-inventory-movements-query.dto';
+import { TransferStockDto } from './dto/transfer-stock.dto';
 import { InventoryService } from './inventory.service';
+import { InventoryTransfersService } from './inventory-transfers.service';
 import {
   InventoryBalanceListResponse,
   InventoryMovementListResponse,
 } from './types/inventory-list-response.type';
 import { StockAdjustmentResponse } from './types/stock-adjustment-response.type';
 import { StockReservationResponse } from './types/stock-reservation-response.type';
+import { StockTransferResponse } from './types/stock-transfer-response.type';
 
 @Controller('inventory')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(
+    private readonly inventoryService: InventoryService,
+    private readonly inventoryTransfersService: InventoryTransfersService,
+  ) {}
 
   @Get('balances')
   @RequirePermissions(PERMISSIONS.INVENTORY_READ)
@@ -64,5 +70,16 @@ export class InventoryController {
     @Body() dto: AdjustStockDto,
   ): Promise<StockAdjustmentResponse> {
     return this.inventoryService.adjustStock(organization.id, user.id, dto);
+  }
+
+  @Post('transfers')
+  @RequirePermissions(PERMISSIONS.INVENTORY_TRANSFER)
+  @UseGuards(PermissionsGuard)
+  transferStock(
+    @CurrentOrganization() organization: OrganizationContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: TransferStockDto,
+  ): Promise<StockTransferResponse> {
+    return this.inventoryTransfersService.transfer(organization.id, user.id, dto);
   }
 }

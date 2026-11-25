@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
+import { TransferAction } from './transfer-action';
 
 type InventoryBalanceList = {
   data: Array<{
@@ -116,6 +117,7 @@ export default function InventoryPage() {
   const [page, setPage] = useState(1);
   const [movementPage, setMovementPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [transferMessage, setTransferMessage] = useState('');
   const [inventoryState, setInventoryState] = useState<InventoryState | null>(null);
   const [movementState, setMovementState] = useState<MovementState | null>(null);
   const [movementFilters, setMovementFilters] = useState<MovementFilters>({
@@ -383,25 +385,40 @@ export default function InventoryPage() {
               Depo bakiyelerini ve stok hareketlerini tek yerden takip et.
             </p>
           </div>
-          <button
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!activeOrganizationId}
-            onClick={() => {
-              setAdjustmentStatus({ status: 'idle' });
-              setProductSearch('');
-              setSelectedProductId('');
-              setSelectedWarehouseId('');
-              setDirection('INCREASE');
-              setQuantity('');
-              setReason('');
-              adjustmentDialogRef.current?.showModal();
-            }}
-            type="button"
-          >
-            Stok düzelt
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <TransferAction
+              onTransferred={(message) => {
+                setTransferMessage(message);
+                setPage(1);
+                setRefreshKey((current) => current + 1);
+              }}
+              organizationId={activeOrganizationId}
+            />
+            <button
+              className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!activeOrganizationId}
+              onClick={() => {
+                setAdjustmentStatus({ status: 'idle' });
+                setProductSearch('');
+                setSelectedProductId('');
+                setSelectedWarehouseId('');
+                setDirection('INCREASE');
+                setQuantity('');
+                setReason('');
+                adjustmentDialogRef.current?.showModal();
+              }}
+              type="button"
+            >
+              Stok düzelt
+            </button>
+          </div>
         </header>
 
+        {transferMessage ? (
+          <p className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+            {transferMessage}
+          </p>
+        ) : null}
         {adjustmentStatus.status === 'success' ? (
           <p className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
             {adjustmentStatus.message}
