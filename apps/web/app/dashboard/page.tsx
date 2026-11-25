@@ -34,6 +34,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [organizationError, setOrganizationError] = useState('');
   const [summaryState, setSummary] = useState<SummaryState | null>(null);
+  const [period, setPeriod] = useState<'30d' | '90d' | 'all'>('30d');
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -47,13 +48,26 @@ export default function DashboardPage() {
     }
 
     const organizationId = activeOrganizationId;
+    const selectedPeriod = period;
     const abortController = new AbortController();
     async function loadSummary() {
       try {
-        const response = await fetch('/api/dashboard/summary', {
-          cache: 'no-store',
-          signal: abortController.signal,
-        });
+        const query = new URLSearchParams();
+        if (selectedPeriod !== 'all') {
+          const days = selectedPeriod === '30d' ? 30 : 90;
+          const to = new Date();
+          const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
+          query.set('from', from.toISOString());
+          query.set('to', to.toISOString());
+        }
+        const queryString = query.toString();
+        const response = await fetch(
+          `/api/dashboard/summary${queryString ? `?${queryString}` : ''}`,
+          {
+            cache: 'no-store',
+            signal: abortController.signal,
+          },
+        );
         const data = (await response.json().catch(() => null)) as
           | (DashboardSummary & { message?: string })
           | null;
@@ -83,7 +97,7 @@ export default function DashboardPage() {
 
     void loadSummary();
     return () => abortController.abort();
-  }, [activeOrganizationId]);
+  }, [activeOrganizationId, period]);
 
   const currentSummaryState =
     summaryState?.organizationId === activeOrganizationId
@@ -180,7 +194,23 @@ export default function DashboardPage() {
 
         {activeOrganizationId ? (
           <section className="mt-8">
-            <h2 className="text-lg font-semibold text-slate-900">Genel bakış</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-slate-900">Genel bakış</h2>
+              <label className="flex items-center gap-2 text-sm text-slate-600">
+                Dönem
+                <select
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900"
+                  onChange={(event) =>
+                    setPeriod(event.target.value as '30d' | '90d' | 'all')
+                  }
+                  value={period}
+                >
+                  <option value="30d">Son 30 gün</option>
+                  <option value="90d">Son 90 gün</option>
+                  <option value="all">Tüm zamanlar</option>
+                </select>
+              </label>
+            </div>
             {currentSummaryState?.status === 'loading' ? (
               <p className="mt-4 text-sm text-slate-600">Özet bilgiler yükleniyor...</p>
             ) : null}

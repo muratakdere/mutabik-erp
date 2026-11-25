@@ -51,7 +51,15 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const upstreamResponse = await fetch(`${apiUrl}/dashboard/summary`, {
+    const upstreamUrl = new URL(`${apiUrl}/dashboard/summary`);
+    for (const parameter of ['from', 'to']) {
+      const value = request.nextUrl.searchParams.get(parameter);
+      if (value) {
+        upstreamUrl.searchParams.set(parameter, value);
+      }
+    }
+
+    const upstreamResponse = await fetch(upstreamUrl, {
       headers: {
         Authorization: `Bearer ${session.accessToken}`,
         'X-Organization-Id': session.activeOrganizationId,
