@@ -1,8 +1,14 @@
 'use client';
 
-import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 type AuthUser = {
   id: string;
@@ -25,14 +31,7 @@ type LoginMembership = {
   role: string;
 };
 
-type LoginResponse = {
-  accessToken: string;
-  user: AuthUser;
-  memberships: LoginMembership[];
-};
-
 type AuthContextValue = {
-  accessToken: string | null;
   user: AuthUser | null;
   organizations: Organization[];
   isLoading: boolean;
@@ -55,25 +54,32 @@ async function readError(response: Response) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  async function login(email: string, password: string) {
-    const response = await fetch(`${apiUrl}/auth/login`, {
+  const clearAuthState = useCallback(() => {
+    setUser(null);
+    setOrganizations([]);
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ email, password }),
+      cache: 'no-store',
     });
 
     if (!response.ok) {
       throw new Error(await readError(response));
     }
 
-    const data = (await response.json()) as LoginResponse;
-    setAccessToken(data.accessToken);
+    const data = (await response.json()) as {
+      user: AuthUser;
+      memberships: LoginMembership[];
+    };
+
     setUser(data.user);
     setOrganizations(
       data.memberships.map((membership) => ({
@@ -83,52 +89,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: membership.role,
       })),
     );
-  }
+  }, []);
 
-  async function refreshSession() {
-    const response = await fetch(`${apiUrl}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-    });
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/auth/session', {
+        cache: 'no-store',
+      });
 
-    if (!response.ok) {
-      setAccessToken(null);
-      setUser(null);
-      setOrganizations([]);
+      if (!response.ok) {
+        clearAuthState();
+        return false;
+      }
+
+      const data = (await response.json()) as {
+        user: AuthUser;
+        organizations: Organization[];
+      };
+      setUser(data.user);
+      setOrganizations(data.organizations);
+      return true;
+    } catch {
+      clearAuthState();
       return false;
     }
+  }, [clearAuthState]);
 
-    const data = (await response.json()) as { accessToken: string };
-    const authHeaders = {
-      Authorization: `Bearer ${data.accessToken}`,
-    };
-    const [userResponse, organizationsResponse] = await Promise.all([
-      fetch(`${apiUrl}/auth/me`, { headers: authHeaders }),
-      fetch(`${apiUrl}/organizations`, { headers: authHeaders }),
-    ]);
+  const logout = useCallback(async () => {
+    let response: Response | undefined;
 
-    if (!userResponse.ok || !organizationsResponse.ok) {
-      setAccessToken(null);
-      setUser(null);
-      setOrganizations([]);
-      return false;
+    try {
+      response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+    } finally {
+      clearAuthState();
     }
 
-    setAccessToken(data.accessToken);
-    setUser((await userResponse.json()) as AuthUser);
-    setOrganizations((await organizationsResponse.json()) as Organization[]);
-    return true;
-  }
-
-  async function logout() {
-    await fetch(`${apiUrl}/auth/logout`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    setAccessToken(null);
-    setUser(null);
-    setOrganizations([]);
-  }
+    if (response && !response.ok) {
+      throw new Error(await readError(response));
+    }
+  }, [clearAuthState]);
 
   useEffect(() => {
     let isMounted = true;
@@ -146,19 +148,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [refreshSession]);
 
   const value = useMemo(
-    () => ({
-      accessToken,
-      user,
-      organizations,
-      isLoading,
-      login,
-      refreshSession,
-      logout,
-    }),
-    [accessToken, user, organizations, isLoading],
+    () => ({ user, organizations, isLoading, login, refreshSession, logout }),
+    [user, organizations, isLoading, login, refreshSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
