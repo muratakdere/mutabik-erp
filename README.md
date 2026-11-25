@@ -102,6 +102,25 @@ Run API tests:
 npm run test:api
 ```
 
+The warehouse transfer concurrency test uses a separate PostgreSQL database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
+
+```powershell
+$pgUser = (docker compose exec -T postgres printenv POSTGRES_USER).Trim()
+docker compose exec -T postgres createdb -U $pgUser mutabik_integration_test
+docker build --target build -t mutabik-api-integration -f apps/api/Dockerfile .
+$apiDbUrl = (docker compose exec -T api node -p 'process.env.DATABASE_URL').Trim()
+$testDbUrl = $apiDbUrl -replace '@postgres:5432/[^?]+', '@postgres:5432/mutabik_integration_test'
+if (([uri]$testDbUrl).AbsolutePath -ne '/mutabik_integration_test') { throw 'Unexpected test database URL' }
+$env:DATABASE_URL = $testDbUrl
+docker run --rm --network mutabik-erp_default --env DATABASE_URL mutabik-api-integration npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
+Remove-Item Env:DATABASE_URL
+$env:INTEGRATION_TEST_DATABASE_URL = $testDbUrl
+docker run --rm --network mutabik-erp_default --env INTEGRATION_TEST_DATABASE_URL mutabik-api-integration npm test -w @mutabik/api -- --runInBand --runTestsByPath src/inventory/inventory-transfers.integration.spec.ts
+Remove-Item Env:INTEGRATION_TEST_DATABASE_URL
+```
+
+`createdb` is needed only the first time; an "already exists" message on later runs is harmless. The test refuses to run against any database other than `mutabik_integration_test` and removes its own records afterward. Regular API tests skip it when `INTEGRATION_TEST_DATABASE_URL` is unset.
+
 Validate the Prisma schema:
 
 ```bash
