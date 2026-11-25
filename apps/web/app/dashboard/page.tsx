@@ -4,6 +4,24 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../providers';
 
+type DashboardSummary = {
+  revenue: { amount: string; currency: string };
+  salesOrders: { total: number };
+  purchaseOrders: { total: number };
+  inventory: {
+    estimatedValue: string;
+    productCount: number;
+    lowStockCount: number;
+  };
+};
+
+type SummaryState = {
+  organizationId: string;
+  status: 'loading' | 'success' | 'error';
+  data?: DashboardSummary;
+  message?: string;
+};
+
 export default function DashboardPage() {
   const {
     user,
@@ -15,12 +33,65 @@ export default function DashboardPage() {
   } = useAuth();
   const router = useRouter();
   const [organizationError, setOrganizationError] = useState('');
+  const [summaryState, setSummary] = useState<SummaryState | null>(null);
 
   useEffect(() => {
     if (!isLoading && !user) {
       router.replace('/login');
     }
   }, [isLoading, router, user]);
+
+  useEffect(() => {
+    if (!activeOrganizationId) {
+      return;
+    }
+
+    const organizationId = activeOrganizationId;
+    const abortController = new AbortController();
+    async function loadSummary() {
+      try {
+        const response = await fetch('/api/dashboard/summary', {
+          cache: 'no-store',
+          signal: abortController.signal,
+        });
+        const data = (await response.json().catch(() => null)) as
+          | (DashboardSummary & { message?: string })
+          | null;
+
+        if (!response.ok || !data) {
+          throw new Error(data?.message ?? 'Dashboard verileri alınamadı.');
+        }
+
+        setSummary({
+          organizationId,
+          status: 'success',
+          data,
+        });
+      } catch (error) {
+        if (!abortController.signal.aborted) {
+          setSummary({
+            organizationId,
+            status: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Dashboard verileri alınamadı.',
+          });
+        }
+      }
+    }
+
+    void loadSummary();
+    return () => abortController.abort();
+  }, [activeOrganizationId]);
+
+  const currentSummaryState =
+    summaryState?.organizationId === activeOrganizationId
+      ? summaryState
+      : activeOrganizationId
+        ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies SummaryState)
+        : null;
+  const summary = currentSummaryState?.data;
 
   async function handleLogout() {
     try {
@@ -106,6 +177,57 @@ export default function DashboardPage() {
             </p>
           ) : null}
         </section>
+
+        {activeOrganizationId ? (
+          <section className="mt-8">
+            <h2 className="text-lg font-semibold text-slate-900">Genel bakış</h2>
+            {currentSummaryState?.status === 'loading' ? (
+              <p className="mt-4 text-sm text-slate-600">Özet bilgiler yükleniyor...</p>
+            ) : null}
+            {currentSummaryState?.status === 'error' ? (
+              <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                {currentSummaryState.message}
+              </p>
+            ) : null}
+            {summary ? (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <p className="text-sm text-slate-600">Ciro</p>
+                  <p className="mt-2 text-2xl font-bold text-slate-900">
+                    {new Intl.NumberFormat('tr-TR', {
+                      style: 'currency',
+                      currency: summary.revenue.currency,
+                    }).format(Number(summary.revenue.amount))}
+                  </p>
+                </article>
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <p className="text-sm text-slate-600">Satış siparişleri</p>
+                  <p className="mt-2 text-2xl font-bold text-slate-900">
+                    {summary.salesOrders.total}
+                  </p>
+                </article>
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <p className="text-sm text-slate-600">Satın alma siparişleri</p>
+                  <p className="mt-2 text-2xl font-bold text-slate-900">
+                    {summary.purchaseOrders.total}
+                  </p>
+                </article>
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <p className="text-sm text-slate-600">Stok değeri (tahmini)</p>
+                  <p className="mt-2 text-2xl font-bold text-slate-900">
+                    {new Intl.NumberFormat('tr-TR', {
+                      style: 'currency',
+                      currency: 'TRY',
+                    }).format(Number(summary.inventory.estimatedValue))}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    {summary.inventory.productCount} ürün · {summary.inventory.lowStockCount} düşük stok
+                  </p>
+                </article>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
       </div>
     </main>
   );
