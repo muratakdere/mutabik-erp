@@ -22,6 +22,29 @@ type SummaryState = {
   message?: string;
 };
 
+type LowStockReport = {
+  data: Array<{
+    productId: string;
+    sku: string;
+    productName: string;
+    warehouseId: string;
+    warehouseName: string;
+    onHand: string;
+    reserved: string;
+    available: string;
+    reorderPoint: string;
+    shortage: string;
+  }>;
+  meta: { total: number };
+};
+
+type LowStockState = {
+  organizationId: string;
+  status: 'loading' | 'success' | 'error';
+  data?: LowStockReport;
+  message?: string;
+};
+
 export default function DashboardPage() {
   const {
     user,
@@ -34,6 +57,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [organizationError, setOrganizationError] = useState('');
   const [summaryState, setSummary] = useState<SummaryState | null>(null);
+  const [lowStockState, setLowStock] = useState<LowStockState | null>(null);
   const [period, setPeriod] = useState<'30d' | '90d' | 'all'>('30d');
 
   useEffect(() => {
@@ -99,6 +123,47 @@ export default function DashboardPage() {
     return () => abortController.abort();
   }, [activeOrganizationId, period]);
 
+  useEffect(() => {
+    if (!activeOrganizationId) {
+      return;
+    }
+
+    const organizationId = activeOrganizationId;
+    const abortController = new AbortController();
+
+    async function loadLowStock() {
+      try {
+        const response = await fetch('/api/dashboard/low-stock', {
+          cache: 'no-store',
+          signal: abortController.signal,
+        });
+        const data = (await response.json().catch(() => null)) as
+          | (LowStockReport & { message?: string })
+          | null;
+
+        if (!response.ok || !data) {
+          throw new Error(data?.message ?? 'Düşük stok raporu alınamadı.');
+        }
+
+        setLowStock({ organizationId, status: 'success', data });
+      } catch (error) {
+        if (!abortController.signal.aborted) {
+          setLowStock({
+            organizationId,
+            status: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Düşük stok raporu alınamadı.',
+          });
+        }
+      }
+    }
+
+    void loadLowStock();
+    return () => abortController.abort();
+  }, [activeOrganizationId]);
+
   const currentSummaryState =
     summaryState?.organizationId === activeOrganizationId
       ? summaryState
@@ -106,6 +171,12 @@ export default function DashboardPage() {
         ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies SummaryState)
         : null;
   const summary = currentSummaryState?.data;
+  const currentLowStockState =
+    lowStockState?.organizationId === activeOrganizationId
+      ? lowStockState
+      : activeOrganizationId
+        ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies LowStockState)
+        : null;
 
   async function handleLogout() {
     try {
@@ -256,6 +327,66 @@ export default function DashboardPage() {
                 </article>
               </div>
             ) : null}
+
+            <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold text-slate-900">Düşük stoktaki ürünler</h3>
+                  {currentLowStockState?.status === 'success' ? (
+                    <p className="mt-1 text-sm text-slate-600">
+                      Toplam {currentLowStockState.data?.meta.total ?? 0} stok kaydı · İlk 5 gösteriliyor
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {currentLowStockState?.status === 'loading' ? (
+                <p className="mt-4 text-sm text-slate-600">Stok raporu yükleniyor...</p>
+              ) : null}
+              {currentLowStockState?.status === 'error' ? (
+                <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {currentLowStockState.message}
+                </p>
+              ) : null}
+              {currentLowStockState?.status === 'success' &&
+              currentLowStockState.data?.data.length === 0 ? (
+                <p className="mt-4 text-sm text-slate-600">
+                  Yeniden sipariş seviyesinin altında ürün bulunmuyor.
+                </p>
+              ) : null}
+              {currentLowStockState?.status === 'success' &&
+              currentLowStockState.data?.data.length ? (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-left text-sm">
+                    <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="pb-3 pr-4 font-medium">Ürün</th>
+                        <th className="pb-3 pr-4 font-medium">Depo</th>
+                        <th className="pb-3 pr-4 font-medium">Eldeki</th>
+                        <th className="pb-3 pr-4 font-medium">Rezerve</th>
+                        <th className="pb-3 pr-4 font-medium">Kullanılabilir</th>
+                        <th className="pb-3 font-medium">Eksik</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {currentLowStockState.data.data.map((item) => (
+                        <tr key={`${item.productId}-${item.warehouseId}`}>
+                          <td className="py-3 pr-4">
+                            <p className="font-medium text-slate-900">{item.productName}</p>
+                            <p className="text-xs text-slate-500">{item.sku}</p>
+                          </td>
+                          <td className="py-3 pr-4 text-slate-700">{item.warehouseName}</td>
+                          <td className="py-3 pr-4 text-slate-700">{item.onHand}</td>
+                          <td className="py-3 pr-4 text-slate-700">{item.reserved}</td>
+                          <td className="py-3 pr-4 font-medium text-slate-900">{item.available}</td>
+                          <td className="py-3 font-medium text-amber-700">{item.shortage}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </section>
           </section>
         ) : null}
       </div>
