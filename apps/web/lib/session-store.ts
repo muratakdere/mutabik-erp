@@ -113,3 +113,40 @@ export async function deleteSession(sessionId: string, userId: string) {
     .srem(userSessionsKey(userId), sessionId)
     .exec();
 }
+
+export async function updateSessionTokens(
+  sessionId: string,
+  session: ActiveSession,
+  tokens: SessionTokens & { accessTokenExpiresAt: number },
+): Promise<boolean> {
+  const now = Date.now();
+  const metadata: Omit<ActiveSession, 'accessToken' | 'refreshToken'> = {
+    userId: session.userId,
+    accessTokenExpiresAt: session.accessTokenExpiresAt,
+    activeOrganizationId: session.activeOrganizationId,
+    createdAt: session.createdAt,
+    lastSeenAt: session.lastSeenAt,
+    absoluteExpiresAt: session.absoluteExpiresAt,
+  };
+  const record: SessionRecord = {
+    ...metadata,
+    encryptedTokens: encryptSessionTokens(tokens),
+    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+  };
+  const ttlSeconds = getSessionTtlSeconds(record, now);
+
+  if (ttlSeconds === 0) {
+    await deleteSession(sessionId, session.userId);
+    return false;
+  }
+
+  const result = await redis.set(
+    sessionKey(sessionId),
+    JSON.stringify(record),
+    'EX',
+    ttlSeconds,
+    'XX',
+  );
+
+  return result === 'OK';
+}
