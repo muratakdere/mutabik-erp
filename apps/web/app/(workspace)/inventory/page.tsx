@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type InventoryBalanceList = {
@@ -111,6 +111,8 @@ function toLocalDateBoundary(value: string, endOfDay: boolean) {
 
 export default function InventoryPage() {
   const { activeOrganizationId } = useAuth();
+  const adjustmentDialogRef = useRef<HTMLDialogElement>(null);
+  const [activeTab, setActiveTab] = useState<'balances' | 'movements'>('balances');
   const [page, setPage] = useState(1);
   const [movementPage, setMovementPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -354,6 +356,7 @@ export default function InventoryPage() {
         status: 'success',
         message: `Stok düzeltildi. Yeni eldeki miktar: ${formatQuantity(data.onHand)}.`,
       });
+      adjustmentDialogRef.current?.close();
       setQuantity('');
       setReason('');
       setPage(1);
@@ -375,19 +378,62 @@ export default function InventoryPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">
               Mutabık · Stok
             </p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">Stok bakiyeleri</h1>
+            <h1 className="mt-2 text-2xl font-bold text-slate-900">Stok yönetimi</h1>
             <p className="mt-1 text-sm text-slate-600">
-              Depo bazında eldeki, rezerve ve kullanılabilir miktarları görüntüle.
+              Depo bakiyelerini ve stok hareketlerini tek yerden takip et.
             </p>
           </div>
+          <button
+            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!activeOrganizationId}
+            onClick={() => {
+              setAdjustmentStatus({ status: 'idle' });
+              setProductSearch('');
+              setSelectedProductId('');
+              setSelectedWarehouseId('');
+              setDirection('INCREASE');
+              setQuantity('');
+              setReason('');
+              adjustmentDialogRef.current?.showModal();
+            }}
+            type="button"
+          >
+            Stok düzelt
+          </button>
         </header>
 
-        {activeOrganizationId ? (
-          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="font-semibold text-slate-900">Stok düzeltmesi</h2>
-            <p className="mt-1 text-sm text-slate-600">
+        {adjustmentStatus.status === 'success' ? (
+          <p className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+            {adjustmentStatus.message}
+          </p>
+        ) : null}
+
+        <dialog
+          aria-labelledby="adjustment-title"
+          className="fixed inset-0 m-auto max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
+          onCancel={(event) => {
+            if (adjustmentStatus.status === 'saving') event.preventDefault();
+          }}
+          ref={adjustmentDialogRef}
+        >
+          <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900" id="adjustment-title">Stok düzeltmesi</h2>
+              <p className="mt-1 text-sm text-slate-600">
               Sayım farkı veya başlangıç stoğu gibi düzeltmeler içindir. Satın alma teslimatlarını mal kabul akışından kaydet.
-            </p>
+              </p>
+            </div>
+            <button
+              aria-label="Pencereyi kapat"
+              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+              disabled={adjustmentStatus.status === 'saving'}
+              onClick={() => adjustmentDialogRef.current?.close()}
+              type="button"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="p-5 sm:p-6">
 
             {currentOptionsState?.status === 'loading' ? (
               <p className="mt-4 text-sm text-slate-600">Ürün ve depolar yükleniyor...</p>
@@ -399,13 +445,14 @@ export default function InventoryPage() {
             ) : null}
             {currentOptionsState?.status === 'success' ? (
               <form
-                className="mt-4 grid gap-4 md:grid-cols-2"
+                className="grid gap-4 sm:grid-cols-2"
                 onSubmit={(event) => void handleAdjustmentSubmit(event)}
               >
                 <label className="text-sm font-medium text-slate-700">
                   Ürün ara
                   <input
                     autoComplete="off"
+                    autoFocus
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900"
                     onChange={(event) => {
                       setProductSearch(event.target.value);
@@ -485,11 +532,6 @@ export default function InventoryPage() {
                   />
                 </label>
                 <div className="md:col-span-2">
-                  {adjustmentStatus.status === 'success' ? (
-                    <p className="mb-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                      {adjustmentStatus.message}
-                    </p>
-                  ) : null}
                   {adjustmentStatus.status === 'error' ? (
                     <p className="mb-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
                       {adjustmentStatus.message}
@@ -511,15 +553,47 @@ export default function InventoryPage() {
                 </div>
               </form>
             ) : null}
-          </section>
-        ) : null}
+          </div>
+        </dialog>
 
         {!activeOrganizationId ? (
           <p className="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
             Stokları görüntülemek için önce dashboard’dan bir şirket seç.
           </p>
-        ) : (
-          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        ) : null}
+
+        {activeOrganizationId ? (
+          <div aria-label="Stok bölümleri" className="mt-6 flex gap-2 border-b border-slate-200" role="group">
+            <button
+              aria-pressed={activeTab === 'balances'}
+              className={`border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                activeTab === 'balances'
+                  ? 'border-blue-600 text-blue-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => setActiveTab('balances')}
+              type="button"
+            >
+              Bakiyeler
+            </button>
+            <button
+              aria-pressed={activeTab === 'movements'}
+              className={`border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                activeTab === 'movements'
+                  ? 'border-blue-600 text-blue-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => setActiveTab('movements')}
+              type="button"
+            >
+              Hareket geçmişi
+            </button>
+          </div>
+        ) : null}
+
+        {activeOrganizationId && activeTab === 'balances' ? (
+          <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="mb-4 font-semibold text-slate-900">Depo bakiyeleri</h2>
             {currentState?.status === 'loading' ? (
               <p className="text-sm text-slate-600">Stok bakiyeleri yükleniyor...</p>
             ) : null}
@@ -600,10 +674,10 @@ export default function InventoryPage() {
               </>
             ) : null}
           </section>
-        )}
+        ) : null}
 
-        {activeOrganizationId ? (
-          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        {activeOrganizationId && activeTab === 'movements' ? (
+          <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-semibold text-slate-900">Stok hareket geçmişi</h2>
             <p className="mt-1 text-sm text-slate-600">
               Her kayıt bir stok olayını gösterir; fiziksel stok değişimi ile rezervasyon değişimi ayrı tutulur.
