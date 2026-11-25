@@ -1,12 +1,20 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../providers';
 
 export default function DashboardPage() {
-  const { user, organizations, isLoading, logout } = useAuth();
+  const {
+    user,
+    organizations,
+    activeOrganizationId,
+    isLoading,
+    selectOrganization,
+    logout,
+  } = useAuth();
   const router = useRouter();
+  const [organizationError, setOrganizationError] = useState('');
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -21,6 +29,18 @@ export default function DashboardPage() {
       // Auth state is cleared locally even if the remote revocation fails.
     } finally {
       router.replace('/login');
+    }
+  }
+
+  async function handleSelectOrganization(organizationId: string) {
+    setOrganizationError('');
+
+    try {
+      await selectOrganization(organizationId);
+    } catch (error) {
+      setOrganizationError(
+        error instanceof Error ? error.message : 'Şirket seçilemedi.',
+      );
     }
   }
 
@@ -67,9 +87,24 @@ export default function DashboardPage() {
                 <p className="mt-3 text-xs font-medium uppercase tracking-wide text-blue-700">
                   {organization.role}
                 </p>
+                <button
+                  className="mt-4 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-default disabled:bg-emerald-600"
+                  disabled={activeOrganizationId === organization.id}
+                  onClick={() => void handleSelectOrganization(organization.id)}
+                  type="button"
+                >
+                  {activeOrganizationId === organization.id
+                    ? 'Seçili şirket'
+                    : 'Bu şirkete geç'}
+                </button>
               </article>
             ))}
           </div>
+          {organizationError ? (
+            <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              {organizationError}
+            </p>
+          ) : null}
         </section>
       </div>
     </main>

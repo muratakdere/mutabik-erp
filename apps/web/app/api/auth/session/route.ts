@@ -196,7 +196,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json(
-      { user, organizations },
+      { user, organizations, activeOrganizationId: session.activeOrganizationId },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch {

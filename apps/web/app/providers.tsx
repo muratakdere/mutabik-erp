@@ -34,9 +34,11 @@ type LoginMembership = {
 type AuthContextValue = {
   user: AuthUser | null;
   organizations: Organization[];
+  activeOrganizationId: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   refreshSession: () => Promise<boolean>;
+  selectOrganization: (organizationId: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -56,11 +58,13 @@ async function readError(response: Response) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [activeOrganizationId, setActiveOrganizationId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const clearAuthState = useCallback(() => {
     setUser(null);
     setOrganizations([]);
+    setActiveOrganizationId(null);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -81,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     setUser(data.user);
+    setActiveOrganizationId(null);
     setOrganizations(
       data.memberships.map((membership) => ({
         id: membership.organizationId,
@@ -105,15 +110,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = (await response.json()) as {
         user: AuthUser;
         organizations: Organization[];
+        activeOrganizationId: string | null;
       };
       setUser(data.user);
       setOrganizations(data.organizations);
+      setActiveOrganizationId(data.activeOrganizationId);
       return true;
     } catch {
       clearAuthState();
       return false;
     }
   }, [clearAuthState]);
+
+  const selectOrganization = useCallback(async (organizationId: string) => {
+    const response = await fetch('/api/auth/organization', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId }),
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    const data = (await response.json()) as {
+      organization: Organization;
+    };
+    setActiveOrganizationId(data.organization.id);
+  }, []);
 
   const logout = useCallback(async () => {
     let response: Response | undefined;
@@ -151,8 +176,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshSession]);
 
   const value = useMemo(
-    () => ({ user, organizations, isLoading, login, refreshSession, logout }),
-    [user, organizations, isLoading, login, refreshSession, logout],
+    () => ({
+      user,
+      organizations,
+      activeOrganizationId,
+      isLoading,
+      login,
+      refreshSession,
+      selectOrganization,
+      logout,
+    }),
+    [
+      user,
+      organizations,
+      activeOrganizationId,
+      isLoading,
+      login,
+      refreshSession,
+      selectOrganization,
+      logout,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
