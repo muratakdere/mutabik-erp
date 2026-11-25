@@ -150,3 +150,39 @@ export async function updateSessionTokens(
 
   return result === 'OK';
 }
+
+export async function updateActiveOrganization(
+  sessionId: string,
+  session: ActiveSession,
+  organizationId: string,
+): Promise<boolean> {
+  const now = Date.now();
+  const record: SessionRecord = {
+    userId: session.userId,
+    encryptedTokens: encryptSessionTokens({
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    }),
+    accessTokenExpiresAt: session.accessTokenExpiresAt,
+    activeOrganizationId: organizationId,
+    createdAt: session.createdAt,
+    lastSeenAt: session.lastSeenAt,
+    absoluteExpiresAt: session.absoluteExpiresAt,
+  };
+  const ttlSeconds = getSessionTtlSeconds(record, now);
+
+  if (ttlSeconds === 0) {
+    await deleteSession(sessionId, session.userId);
+    return false;
+  }
+
+  const result = await redis.set(
+    sessionKey(sessionId),
+    JSON.stringify(record),
+    'EX',
+    ttlSeconds,
+    'XX',
+  );
+
+  return result === 'OK';
+}
