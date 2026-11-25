@@ -690,6 +690,10 @@ export class InventoryService {
     const [movements, total] = await Promise.all([
       this.prisma.inventoryMovement.findMany({
         where,
+        include: {
+          product: { select: { id: true, sku: true, name: true } },
+          warehouse: { select: { id: true, code: true, name: true } },
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take: query.limit,
@@ -723,13 +727,20 @@ export class InventoryService {
   }
 
   private toMovementResponse(
-    movement: Prisma.InventoryMovementGetPayload<object>,
+    movement: Prisma.InventoryMovementGetPayload<{
+      include: {
+        product: { select: { id: true; sku: true; name: true } };
+        warehouse: { select: { id: true; code: true; name: true } };
+      };
+    }>,
   ): InventoryMovementResponse {
     return {
       id: movement.id,
       organizationId: movement.organizationId,
       productId: movement.productId,
+      product: movement.product,
       warehouseId: movement.warehouseId,
+      warehouse: movement.warehouse,
       type: movement.type,
       quantity: movement.quantity.toString(),
       onHandDelta: movement.onHandDelta.toString(),

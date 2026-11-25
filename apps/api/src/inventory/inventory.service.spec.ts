@@ -192,7 +192,13 @@ describe('InventoryService', () => {
             id: 'movement_1',
             organizationId: 'org_1',
             productId: 'product_1',
+            product: { id: 'product_1', sku: 'SKU-1', name: 'Demo product' },
             warehouseId: 'warehouse_1',
+            warehouse: {
+              id: 'warehouse_1',
+              code: 'WH-1',
+              name: 'Main warehouse',
+            },
             type: 'ADJUSTMENT',
             quantity: new Prisma.Decimal('10'),
             onHandDelta: new Prisma.Decimal('10'),
@@ -231,11 +237,17 @@ describe('InventoryService', () => {
           lte: new Date('2026-01-31T23:59:59.999Z'),
         },
       },
+      include: {
+        product: { select: { id: true, sku: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+      },
       orderBy: { createdAt: 'desc' },
       skip: 10,
       take: 10,
     });
     expect(result.data[0].onHandDelta).toBe('10');
+    expect(result.data[0].product.name).toBe('Demo product');
+    expect(result.data[0].warehouse.name).toBe('Main warehouse');
     expect(result.meta.totalPages).toBe(3);
   });
   it('reserves available stock without changing on-hand quantity', async () => {

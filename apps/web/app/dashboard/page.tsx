@@ -45,6 +45,40 @@ type LowStockState = {
   message?: string;
 };
 
+type InventoryMovements = {
+  data: Array<{
+    id: string;
+    type: string;
+    quantity: string;
+    onHandDelta: string;
+    reservedDelta: string;
+    reason: string | null;
+    createdAt: string;
+    product: { id: string; sku: string; name: string };
+    warehouse: { id: string; code: string; name: string };
+  }>;
+  meta: { total: number };
+};
+
+type MovementState = {
+  organizationId: string;
+  status: 'loading' | 'success' | 'error';
+  data?: InventoryMovements;
+  message?: string;
+};
+
+const movementLabels: Record<string, string> = {
+  PURCHASE_RECEIPT: 'Satın alma kabulü',
+  SALE_SHIPMENT: 'Satış sevkiyatı',
+  CUSTOMER_RETURN: 'Müşteri iadesi',
+  SUPPLIER_RETURN: 'Tedarikçi iadesi',
+  TRANSFER_IN: 'Depo transfer girişi',
+  TRANSFER_OUT: 'Depo transfer çıkışı',
+  ADJUSTMENT: 'Stok düzeltmesi',
+  RESERVATION: 'Stok rezervasyonu',
+  RESERVATION_RELEASE: 'Rezervasyon kaldırma',
+};
+
 export default function DashboardPage() {
   const {
     user,
@@ -58,6 +92,7 @@ export default function DashboardPage() {
   const [organizationError, setOrganizationError] = useState('');
   const [summaryState, setSummary] = useState<SummaryState | null>(null);
   const [lowStockState, setLowStock] = useState<LowStockState | null>(null);
+  const [movementState, setMovementState] = useState<MovementState | null>(null);
   const [period, setPeriod] = useState<'30d' | '90d' | 'all'>('30d');
 
   useEffect(() => {
@@ -164,6 +199,47 @@ export default function DashboardPage() {
     return () => abortController.abort();
   }, [activeOrganizationId]);
 
+  useEffect(() => {
+    if (!activeOrganizationId) {
+      return;
+    }
+
+    const organizationId = activeOrganizationId;
+    const abortController = new AbortController();
+
+    async function loadMovements() {
+      try {
+        const response = await fetch('/api/dashboard/recent-movements', {
+          cache: 'no-store',
+          signal: abortController.signal,
+        });
+        const data = (await response.json().catch(() => null)) as
+          | (InventoryMovements & { message?: string })
+          | null;
+
+        if (!response.ok || !data) {
+          throw new Error(data?.message ?? 'Stok hareketleri alınamadı.');
+        }
+
+        setMovementState({ organizationId, status: 'success', data });
+      } catch (error) {
+        if (!abortController.signal.aborted) {
+          setMovementState({
+            organizationId,
+            status: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Stok hareketleri alınamadı.',
+          });
+        }
+      }
+    }
+
+    void loadMovements();
+    return () => abortController.abort();
+  }, [activeOrganizationId]);
+
   const currentSummaryState =
     summaryState?.organizationId === activeOrganizationId
       ? summaryState
@@ -176,6 +252,12 @@ export default function DashboardPage() {
       ? lowStockState
       : activeOrganizationId
         ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies LowStockState)
+        : null;
+  const currentMovementState =
+    movementState?.organizationId === activeOrganizationId
+      ? movementState
+      : activeOrganizationId
+        ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies MovementState)
         : null;
 
   async function handleLogout() {
@@ -380,6 +462,69 @@ export default function DashboardPage() {
                           <td className="py-3 pr-4 text-slate-700">{item.reserved}</td>
                           <td className="py-3 pr-4 font-medium text-slate-900">{item.available}</td>
                           <td className="py-3 font-medium text-amber-700">{item.shortage}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div>
+                <h3 className="font-semibold text-slate-900">Son stok hareketleri</h3>
+                {currentMovementState?.status === 'success' ? (
+                  <p className="mt-1 text-sm text-slate-600">
+                    Toplam {currentMovementState.data?.meta.total ?? 0} hareket · Son 5 hareket gösteriliyor
+                  </p>
+                ) : null}
+              </div>
+
+              {currentMovementState?.status === 'loading' ? (
+                <p className="mt-4 text-sm text-slate-600">Stok hareketleri yükleniyor...</p>
+              ) : null}
+              {currentMovementState?.status === 'error' ? (
+                <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {currentMovementState.message}
+                </p>
+              ) : null}
+              {currentMovementState?.status === 'success' &&
+              currentMovementState.data?.data.length === 0 ? (
+                <p className="mt-4 text-sm text-slate-600">Henüz stok hareketi bulunmuyor.</p>
+              ) : null}
+              {currentMovementState?.status === 'success' &&
+              currentMovementState.data?.data.length ? (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[720px] text-left text-sm">
+                    <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="pb-3 pr-4 font-medium">İşlem</th>
+                        <th className="pb-3 pr-4 font-medium">Ürün / depo</th>
+                        <th className="pb-3 pr-4 font-medium">Miktar</th>
+                        <th className="pb-3 pr-4 font-medium">Neden</th>
+                        <th className="pb-3 font-medium">Tarih</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {currentMovementState.data.data.map((movement) => (
+                        <tr key={movement.id}>
+                          <td className="py-3 pr-4 font-medium text-slate-900">
+                            {movementLabels[movement.type] ?? movement.type}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <p className="font-medium text-slate-900">{movement.product.name}</p>
+                            <p className="text-xs text-slate-500">
+                              {movement.product.sku} · {movement.warehouse.name}
+                            </p>
+                          </td>
+                          <td className="py-3 pr-4 text-slate-700">{movement.quantity}</td>
+                          <td className="py-3 pr-4 text-slate-700">{movement.reason ?? '—'}</td>
+                          <td className="py-3 text-slate-700">
+                            {new Intl.DateTimeFormat('tr-TR', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            }).format(new Date(movement.createdAt))}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
