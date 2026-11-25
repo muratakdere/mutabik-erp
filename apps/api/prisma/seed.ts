@@ -107,6 +107,19 @@ async function main() {
     },
   });
 
+  await prisma.warehouse.upsert({
+    where: {
+      organizationId_code: { organizationId: organization.id, code: 'DEMO-ANK' },
+    },
+    update: { name: 'Demo Ankara Deposu', isActive: true },
+    create: {
+      organizationId: organization.id,
+      code: 'DEMO-ANK',
+      name: 'Demo Ankara Deposu',
+      description: 'Transfer denemeleri için demo depo',
+    },
+  });
+
   await prisma.customer.upsert({
     where: {
       organizationId_code: { organizationId: organization.id, code: 'DEMO-CUST' },
