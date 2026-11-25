@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../providers';
 
 type InventoryBalanceList = {
@@ -32,6 +32,22 @@ type InventoryState =
       message: string;
     };
 
+type AdjustmentOptions = {
+  products: Array<{ id: string; sku: string; name: string }>;
+  warehouses: Array<{ id: string; code: string; name: string }>;
+};
+
+type AdjustmentOptionsState =
+  | { organizationId: string; status: 'loading' }
+  | { organizationId: string; status: 'success'; data: AdjustmentOptions }
+  | { organizationId: string; status: 'error'; message: string };
+
+type AdjustmentResult = {
+  onHand: string;
+  reserved: string;
+  available: string;
+};
+
 function formatQuantity(value: string) {
   return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(
     Number(value),
@@ -42,7 +58,21 @@ export default function InventoryPage() {
   const { user, activeOrganizationId, isLoading } = useAuth();
   const router = useRouter();
   const [page, setPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [inventoryState, setInventoryState] = useState<InventoryState | null>(null);
+  const [productSearch, setProductSearch] = useState('');
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState('');
+  const [direction, setDirection] = useState<'INCREASE' | 'DECREASE'>('INCREASE');
+  const [quantity, setQuantity] = useState('');
+  const [reason, setReason] = useState('');
+  const [optionsState, setOptionsState] = useState<AdjustmentOptionsState | null>(null);
+  const [adjustmentStatus, setAdjustmentStatus] = useState<
+    | { status: 'idle' }
+    | { status: 'saving' }
+    | { status: 'success'; message: string }
+    | { status: 'error'; message: string }
+  >({ status: 'idle' });
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -96,7 +126,52 @@ export default function InventoryPage() {
 
     void loadBalances();
     return () => abortController.abort();
-  }, [activeOrganizationId, page]);
+  }, [activeOrganizationId, page, refreshKey]);
+
+  useEffect(() => {
+    if (!activeOrganizationId) {
+      return;
+    }
+
+    const organizationId = activeOrganizationId;
+    const abortController = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      setOptionsState({ organizationId, status: 'loading' });
+      try {
+        const query = new URLSearchParams();
+        if (productSearch.trim()) query.set('search', productSearch.trim());
+        const response = await fetch(
+          `/api/inventory/adjustment-options${query.size ? `?${query}` : ''}`,
+          { cache: 'no-store', signal: abortController.signal },
+        );
+        const data = (await response.json().catch(() => null)) as
+          | (AdjustmentOptions & { message?: string })
+          | null;
+
+        if (!response.ok || !data) {
+          throw new Error(data?.message ?? 'Ürün ve depo seçenekleri alınamadı.');
+        }
+
+        setOptionsState({ organizationId, status: 'success', data });
+      } catch (error) {
+        if (!abortController.signal.aborted) {
+          setOptionsState({
+            organizationId,
+            status: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Ürün ve depo seçenekleri alınamadı.',
+          });
+        }
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timeout);
+      abortController.abort();
+    };
+  }, [activeOrganizationId, productSearch]);
 
   const currentState =
     inventoryState?.organizationId === activeOrganizationId &&
@@ -105,6 +180,55 @@ export default function InventoryPage() {
       : activeOrganizationId
         ? ({ organizationId: activeOrganizationId, page, status: 'loading' } satisfies InventoryState)
         : null;
+
+  const currentOptionsState =
+    optionsState?.organizationId === activeOrganizationId
+      ? optionsState
+      : activeOrganizationId
+        ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies AdjustmentOptionsState)
+        : null;
+
+  async function handleAdjustmentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAdjustmentStatus({ status: 'saving' });
+
+    try {
+      const response = await fetch('/api/inventory/adjustments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: selectedProductId,
+          warehouseId: selectedWarehouseId,
+          direction,
+          quantity: Number(quantity),
+          reason,
+        }),
+        cache: 'no-store',
+      });
+      const data = (await response.json().catch(() => null)) as
+        | (AdjustmentResult & { message?: string })
+        | null;
+
+      if (!response.ok || !data) {
+        throw new Error(data?.message ?? 'Stok düzeltmesi kaydedilemedi.');
+      }
+
+      setAdjustmentStatus({
+        status: 'success',
+        message: `Stok düzeltildi. Yeni eldeki miktar: ${formatQuantity(data.onHand)}.`,
+      });
+      setQuantity('');
+      setReason('');
+      setPage(1);
+      setRefreshKey((current) => current + 1);
+    } catch (error) {
+      setAdjustmentStatus({
+        status: 'error',
+        message:
+          error instanceof Error ? error.message : 'Stok düzeltmesi kaydedilemedi.',
+      });
+    }
+  }
 
   if (isLoading || !user) {
     return (
@@ -134,6 +258,138 @@ export default function InventoryPage() {
             Dashboard’a dön
           </Link>
         </header>
+
+        {activeOrganizationId ? (
+          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-slate-900">Stok düzeltmesi</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Sayım farkı veya başlangıç stoğu gibi düzeltmeler içindir. Satın alma teslimatlarını mal kabul akışından kaydet.
+            </p>
+
+            {currentOptionsState?.status === 'loading' ? (
+              <p className="mt-4 text-sm text-slate-600">Ürün ve depolar yükleniyor...</p>
+            ) : null}
+            {currentOptionsState?.status === 'error' ? (
+              <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                {currentOptionsState.message}
+              </p>
+            ) : null}
+            {currentOptionsState?.status === 'success' ? (
+              <form
+                className="mt-4 grid gap-4 md:grid-cols-2"
+                onSubmit={(event) => void handleAdjustmentSubmit(event)}
+              >
+                <label className="text-sm font-medium text-slate-700">
+                  Ürün ara
+                  <input
+                    autoComplete="off"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900"
+                    onChange={(event) => {
+                      setProductSearch(event.target.value);
+                      setSelectedProductId('');
+                    }}
+                    placeholder="Ürün adı veya SKU"
+                    value={productSearch}
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Ürün
+                  <select
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900"
+                    onChange={(event) => setSelectedProductId(event.target.value)}
+                    required
+                    value={selectedProductId}
+                  >
+                    <option value="">Ürün seç</option>
+                    {currentOptionsState.data.products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name} · {product.sku}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Depo
+                  <select
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900"
+                    onChange={(event) => setSelectedWarehouseId(event.target.value)}
+                    required
+                    value={selectedWarehouseId}
+                  >
+                    <option value="">Depo seç</option>
+                    {currentOptionsState.data.warehouses.map((warehouse) => (
+                      <option key={warehouse.id} value={warehouse.id}>
+                        {warehouse.name} · {warehouse.code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Düzeltme yönü
+                  <select
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900"
+                    onChange={(event) =>
+                      setDirection(event.target.value as 'INCREASE' | 'DECREASE')
+                    }
+                    value={direction}
+                  >
+                    <option value="INCREASE">Stok artır</option>
+                    <option value="DECREASE">Stok azalt</option>
+                  </select>
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Miktar
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900"
+                    min="0.001"
+                    onChange={(event) => setQuantity(event.target.value)}
+                    required
+                    step="0.001"
+                    type="number"
+                    value={quantity}
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700 md:col-span-2">
+                  Düzeltme nedeni
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900"
+                    maxLength={500}
+                    minLength={1}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder="Örn. İlk envanter sayımı"
+                    required
+                    value={reason}
+                  />
+                </label>
+                <div className="md:col-span-2">
+                  {adjustmentStatus.status === 'success' ? (
+                    <p className="mb-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                      {adjustmentStatus.message}
+                    </p>
+                  ) : null}
+                  {adjustmentStatus.status === 'error' ? (
+                    <p className="mb-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {adjustmentStatus.message}
+                    </p>
+                  ) : null}
+                  <button
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={
+                      adjustmentStatus.status === 'saving' ||
+                      currentOptionsState.data.products.length === 0 ||
+                      currentOptionsState.data.warehouses.length === 0
+                    }
+                    type="submit"
+                  >
+                    {adjustmentStatus.status === 'saving'
+                      ? 'Kaydediliyor...'
+                      : 'Düzeltmeyi kaydet'}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </section>
+        ) : null}
 
         {!activeOrganizationId ? (
           <p className="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
