@@ -384,4 +384,4 @@ Implemented so far:
 
 Next planned step:
 
-- Add supplier editing to the workspace.
+- Review sales and purchasing API workflows before building order screens.

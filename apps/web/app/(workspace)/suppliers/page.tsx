@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../providers';
 import { CreateSupplierAction } from './create-supplier-action';
+import { EditSupplierAction } from './edit-supplier-action';
 
 type Supplier = {
   id: string;
@@ -105,6 +106,7 @@ export default function SuppliersPage() {
                         <th className="pb-3 pr-4 font-medium">E-posta</th>
                         <th className="pb-3 pr-4 font-medium">Telefon</th>
                         <th className="pb-3 font-medium">Durum</th>
+                        <th className="pb-3 font-medium">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -114,6 +116,10 @@ export default function SuppliersPage() {
                           <td className="py-3 pr-4 text-slate-700">{supplier.email ?? '—'}</td>
                           <td className="py-3 pr-4 text-slate-700">{supplier.phone ?? '—'}</td>
                           <td className="py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${supplier.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{supplier.status === 'ACTIVE' ? 'Aktif' : 'Pasif'}</span></td>
+                          <td className="py-3"><EditSupplierAction key={`${activeOrganizationId}-${supplier.id}`} supplier={supplier} onUpdated={(name) => {
+                            setNotice({ organizationId: activeOrganizationId!, message: `${name} tedarikçisi güncellendi.` });
+                            setRefreshKey((value) => value + 1);
+                          }} /></td>
                         </tr>
                       ))}
                     </tbody>

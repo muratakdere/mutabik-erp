@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { redis } from '@/lib/redis';
 import { createSession, deleteSession } from '@/lib/session-store';
 import { GET, POST } from './route';
+import { PATCH } from './[id]/route';
 
 jest.mock('next/server', () => ({
   ...jest.requireActual('next/server'),
@@ -104,5 +105,19 @@ describeWithRedis('BFF supplier list (Redis database 15)', () => {
       body: JSON.stringify({ code: 'SUP-001', name: 'Duplicate supplier' }),
     }));
     expect(response.status).toBe(409);
+  });
+
+  it.each([403, 404])('preserves API rejection status %i on update', async (status) => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Update rejected.' }), { status }),
+    );
+    const response = await PATCH(new NextRequest('http://localhost:3001/api/suppliers/supplier-other', {
+      method: 'PATCH',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'http://localhost:3001' },
+      body: JSON.stringify({ name: 'Updated supplier' }),
+    }), { params: Promise.resolve({ id: 'supplier-other' }) });
+
+    expect(response.status).toBe(status);
+    expect((await response.json()).message).toBe('Update rejected.');
   });
 });
