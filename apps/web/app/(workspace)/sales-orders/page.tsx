@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import Link from 'next/link';
 import { useAuth } from '../../providers';
 
 type SalesOrderStatus = 'DRAFT' | 'CONFIRMED' | 'SHIPPED' | 'INVOICED' | 'CANCELLED';
@@ -124,14 +125,15 @@ export default function SalesOrdersPage() {
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">
-            Mutabık · Satış
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Satış siparişleri</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Müşteri siparişlerini, sevkiyat ve fatura durumlarını takip et.
-          </p>
+        <header className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">Mutabık · Satış</p>
+            <h1 className="mt-2 text-2xl font-bold text-slate-900">Satış siparişleri</h1>
+            <p className="mt-1 text-sm text-slate-600">Müşteri siparişlerini, sevkiyat ve fatura durumlarını takip et.</p>
+          </div>
+          {activeOrganizationId ? (
+            <Link className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700" href="/sales-orders/new">Yeni satış siparişi</Link>
+          ) : null}
         </header>
 
         {!activeOrganizationId ? (
