@@ -117,6 +117,19 @@ export class CatalogService {
     }
   }
 
+  async getProduct(
+    organizationId: string,
+    productId: string,
+  ): Promise<ProductResponse> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, organizationId },
+    });
+    if (!product) {
+      throw new NotFoundException('Product not found.');
+    }
+    return this.toResponse(product);
+  }
+
   private toResponse(product: Prisma.ProductGetPayload<object>): ProductResponse {
     return {
       id: product.id,

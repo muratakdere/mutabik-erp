@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 import { CreateProductAction } from './create-product-action';
+import { EditProductAction } from './edit-product-action';
 
 type ProductList = {
   data: Array<{
@@ -148,7 +149,7 @@ export default function ProductsPage() {
             {current?.status === 'error' ? (
               <p className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{current.message}</p>
             ) : null}
-            {current?.status === 'success' ? (
+        {current?.status === 'success' ? (
               <>
                 <div className="mt-6 flex flex-wrap justify-between gap-2 text-sm text-slate-600">
                   <span>Toplam {current.data.meta.total} ürün</span>
@@ -169,6 +170,7 @@ export default function ProductsPage() {
                           <th className="pb-3 pr-4 font-medium">Alış</th>
                           <th className="pb-3 pr-4 font-medium">Satış</th>
                           <th className="pb-3 font-medium">Durum</th>
+                          <th className="pb-3 font-medium">İşlem</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -180,6 +182,16 @@ export default function ProductsPage() {
                             <td className="py-3 pr-4 text-slate-700">{money.format(Number(product.purchasePrice))}</td>
                             <td className="py-3 pr-4 font-medium text-slate-900">{money.format(Number(product.salePrice))}</td>
                             <td className="py-3">{product.isActive ? 'Aktif' : 'Pasif'}</td>
+                            <td className="py-3">
+                              <EditProductAction
+                                key={`${activeOrganizationId}-${product.id}`}
+                                productId={product.id}
+                                onUpdated={(name) => {
+                                  setNotice({ organizationId: activeOrganizationId!, message: `${name} ürünü güncellendi.` });
+                                  setRefreshKey((value) => value + 1);
+                                }}
+                              />
+                            </td>
                           </tr>
                         ))}
                       </tbody>

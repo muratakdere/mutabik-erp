@@ -39,6 +39,16 @@ export class CatalogController {
     return this.catalogService.updateProduct(organization.id, productId, dto);
   }
 
+  @Get(':id')
+  @RequirePermissions(PERMISSIONS.PRODUCT_READ)
+  @UseGuards(PermissionsGuard)
+  getOne(
+    @Param('id') productId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<ProductResponse> {
+    return this.catalogService.getProduct(organization.id, productId);
+  }
+
   @Get()
   @RequirePermissions(PERMISSIONS.PRODUCT_READ)
   @UseGuards(PermissionsGuard)
