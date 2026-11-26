@@ -6,6 +6,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { ListPurchaseOrdersQueryDto } from './dto/list-purchase-orders-query.dto';
 import {
+  PurchaseOrderDetailResponse,
   PurchaseOrderItemResponse,
   PurchaseOrderResponse,
 } from './types/purchase-order-response.type';
@@ -155,6 +156,30 @@ export class PurchaseOrdersService {
 
       return this.toResponse(purchaseOrder);
     });
+  }
+
+  async getOrder(
+    organizationId: string,
+    orderId: string,
+  ): Promise<PurchaseOrderDetailResponse> {
+    const order = await this.prisma.purchaseOrder.findFirst({
+      where: { id: orderId, organizationId },
+      include: {
+        items: true,
+        supplier: { select: { id: true, code: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Purchase order not found.');
+    }
+
+    return {
+      ...this.toResponse(order),
+      supplier: order.supplier,
+      warehouse: order.warehouse,
+    };
   }
 
   async approveOrder(

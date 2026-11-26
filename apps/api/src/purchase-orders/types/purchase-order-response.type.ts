@@ -28,3 +28,8 @@ export interface PurchaseOrderResponse {
   notes: string | null;
   items: PurchaseOrderItemResponse[];
 }
+
+export interface PurchaseOrderDetailResponse extends PurchaseOrderResponse {
+  supplier: { id: string; code: string; name: string };
+  warehouse: { id: string; code: string; name: string };
+}

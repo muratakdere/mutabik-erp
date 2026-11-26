@@ -381,8 +381,8 @@ Implemented so far:
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
 - Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, and purchase order draft creation
-- Tenant-scoped sales and purchase order list APIs with search, status filters, and pagination
+- Tenant-scoped sales and purchase order list/detail APIs with search, status filters, and pagination
 
 Next planned step:
 
-- Add sales order creation, then purchase approval and goods receipt screens.
+- Build the purchase order detail screen and connect approval and partial goods receipt actions.

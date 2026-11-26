@@ -32,6 +32,79 @@ const product = {
 };
 
 describe('PurchaseOrdersService', () => {
+  it('returns purchase order details only from the requested organization', async () => {
+    const detailOrder = {
+      id: 'purchase_order_1',
+      organizationId: 'org_1',
+      supplierId: 'supplier_1',
+      warehouseId: 'warehouse_1',
+      orderNumber: 'PO-DETAIL',
+      status: 'PARTIALLY_RECEIVED',
+      subtotal: new Prisma.Decimal('100'),
+      taxTotal: new Prisma.Decimal('20'),
+      grandTotal: new Prisma.Decimal('120'),
+      notes: 'Partial delivery',
+      items: [{
+        id: 'purchase_item_1',
+        productId: 'product_1',
+        productSku: 'SKU-001',
+        productName: 'Demo Product',
+        unit: 'piece',
+        quantity: new Prisma.Decimal('10'),
+        receivedQuantity: new Prisma.Decimal('6'),
+        unitCost: new Prisma.Decimal('10'),
+        taxRate: new Prisma.Decimal('20'),
+        lineSubtotal: new Prisma.Decimal('100'),
+        lineTax: new Prisma.Decimal('20'),
+        lineTotal: new Prisma.Decimal('120'),
+      }],
+      supplier: { id: 'supplier_1', code: 'SUP-001', name: 'Demo Supplier' },
+      warehouse: { id: 'warehouse_1', code: 'WH-01', name: 'Main warehouse' },
+    };
+    const prisma = {
+      purchaseOrder: { findFirst: jest.fn().mockResolvedValue(detailOrder) },
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+
+    const result = await service.getOrder('org_1', 'purchase_order_1');
+
+    expect(prisma.purchaseOrder.findFirst).toHaveBeenCalledWith({
+      where: { id: 'purchase_order_1', organizationId: 'org_1' },
+      include: {
+        items: true,
+        supplier: { select: { id: true, code: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+      },
+    });
+    expect(result).toMatchObject({
+      id: 'purchase_order_1',
+      status: 'PARTIALLY_RECEIVED',
+      supplier: { name: 'Demo Supplier' },
+      warehouse: { name: 'Main warehouse' },
+      items: [{ quantity: '10', receivedQuantity: '6', productSku: 'SKU-001' }],
+    });
+  });
+
+  it('treats a purchase order from another organization as not found', async () => {
+    const prisma = {
+      purchaseOrder: { findFirst: jest.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(service.getOrder('org_1', 'foreign_order')).rejects.toThrow(
+      'Purchase order not found.',
+    );
+    expect(prisma.purchaseOrder.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'foreign_order', organizationId: 'org_1' },
+    }));
+  });
+
   it('lists tenant-scoped purchase orders with status/search filters and pagination', async () => {
     const listedOrder = {
       id: 'purchase_order_1',

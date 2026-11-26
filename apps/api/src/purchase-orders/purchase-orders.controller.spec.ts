@@ -14,6 +14,15 @@ describe('PurchaseOrdersController authorization metadata', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(PermissionsGuard);
   });
 
+  it('requires purchase.read and runs PermissionsGuard for order details', () => {
+    const handler = PurchaseOrdersController.prototype.getOne;
+
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+      PERMISSIONS.PURCHASE_READ,
+    ]);
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(PermissionsGuard);
+  });
+
   it('requires purchase.create and runs PermissionsGuard for order creation', () => {
     const handler = PurchaseOrdersController.prototype.create;
 
