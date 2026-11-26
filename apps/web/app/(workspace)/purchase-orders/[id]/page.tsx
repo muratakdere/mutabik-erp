@@ -141,14 +141,49 @@ export default function PurchaseOrderDetailPage() {
             </button>
           </div>
         ) : (
-          <OrderDetails order={current.order} />
+          <OrderDetails order={current.order} onApproved={() => setRetryKey((value) => value + 1)} />
         )}
       </div>
     </div>
   );
 }
 
-function OrderDetails({ order }: { order: PurchaseOrderDetail }) {
+function OrderDetails({
+  order,
+  onApproved,
+}: {
+  order: PurchaseOrderDetail;
+  onApproved: () => void;
+}) {
+  const [isConfirmingApproval, setIsConfirmingApproval] = useState(false);
+  const [isApproving, setIsApproving] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  async function approveOrder() {
+    if (isApproving) return;
+    setActionError('');
+    setIsApproving(true);
+    try {
+      const response = await fetch(`/api/purchase-orders/${encodeURIComponent(order.id)}/approve`, {
+        method: 'PATCH',
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) {
+          throw new Error('Bu satın alma siparişini onaylama iznin yok.');
+        }
+        throw new Error(getErrorMessage(body));
+      }
+      setIsConfirmingApproval(false);
+      onApproved();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Sipariş onaylanamadı.');
+    } finally {
+      setIsApproving(false);
+    }
+  }
+
   return (
     <>
       <header className="mt-4 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -157,10 +192,47 @@ function OrderDetails({ order }: { order: PurchaseOrderDetail }) {
           <h1 className="mt-2 text-2xl font-bold text-slate-900">{order.orderNumber}</h1>
           <p className="mt-1 text-sm text-slate-600">Satın alma siparişi detayı</p>
         </div>
-        <span className={`rounded-full px-3 py-1.5 text-sm font-medium ${statusStyles[order.status]}`}>
-          {statusLabels[order.status]}
-        </span>
+        <div className="flex flex-col items-start gap-3 sm:items-end">
+          <span className={`rounded-full px-3 py-1.5 text-sm font-medium ${statusStyles[order.status]}`}>
+            {statusLabels[order.status]}
+          </span>
+          {order.status === 'DRAFT' ? (
+            <button
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              onClick={() => { setActionError(''); setIsConfirmingApproval(true); }}
+              type="button"
+            >
+              Siparişi onayla
+            </button>
+          ) : null}
+        </div>
       </header>
+
+      {isConfirmingApproval ? (
+        <section aria-label="Sipariş onayını doğrula" className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
+          <p className="text-sm font-semibold text-blue-950">{order.orderNumber} siparişini onaylamak üzeresin.</p>
+          <p className="mt-1 text-sm text-blue-900">Onay, taslak durumunu değiştirir; fiziksel stok ancak mal kabul yapıldığında artar.</p>
+          {actionError ? <p className="mt-3 text-sm text-red-700" role="alert">{actionError}</p> : null}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+              disabled={isApproving}
+              onClick={() => void approveOrder()}
+              type="button"
+            >
+              {isApproving ? 'Onaylanıyor...' : 'Evet, onayla'}
+            </button>
+            <button
+              className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-100"
+              disabled={isApproving}
+              onClick={() => setIsConfirmingApproval(false)}
+              type="button"
+            >
+              Vazgeç
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section aria-label="Sipariş tarafları" className="mt-5 grid gap-4 md:grid-cols-2">
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

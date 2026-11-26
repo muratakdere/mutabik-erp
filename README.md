@@ -380,9 +380,9 @@ Implemented so far:
 - Internal invoice records created from shipped orders
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
-- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, purchase order draft creation, and purchase order details
+- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, purchase order draft creation/details, and draft approval
 - Tenant-scoped sales and purchase order list/detail APIs with search, status filters, and pagination
 
 Next planned step:
 
-- Connect purchase approval and partial goods receipt actions to the purchase order detail screen.
+- Connect partial goods receipt to the purchase order detail screen.
