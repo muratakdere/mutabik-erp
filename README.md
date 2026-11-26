@@ -384,4 +384,4 @@ Implemented so far:
 
 Next planned step:
 
-- Review sales and purchasing API workflows before building order screens.
+- Add the purchase order list/read API and then build the order screens against both API contracts.

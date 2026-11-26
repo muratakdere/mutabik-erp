@@ -4,6 +4,7 @@ import { PrismaService } from '../common/database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
+import { ListSalesOrdersQueryDto } from './dto/list-sales-orders-query.dto';
 import { SalesOrdersService } from './sales-orders.service';
 
 const dto: CreateSalesOrderDto = {
@@ -50,6 +51,57 @@ const order = {
 };
 
 describe('SalesOrdersService', () => {
+  it('lists tenant-scoped sales orders with status/search filters and pagination', async () => {
+    const listedOrder = {
+      id: 'order_1',
+      orderNumber: 'SO-TEST',
+      status: 'DRAFT',
+      customer: { id: 'customer_1', code: 'C-001', name: 'Demo Customer' },
+      warehouse: { id: 'warehouse_1', code: 'WH-01', name: 'Main warehouse' },
+      subtotal: new Prisma.Decimal('20.00'),
+      taxTotal: new Prisma.Decimal('4.00'),
+      grandTotal: new Prisma.Decimal('24.00'),
+      createdAt: new Date('2026-01-02T00:00:00.000Z'),
+    };
+    const prisma = {
+      salesOrder: {
+        findMany: jest.fn().mockResolvedValue([listedOrder]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as unknown as PrismaService;
+    const service = new SalesOrdersService(
+      prisma,
+      {} as InventoryService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+    const query: ListSalesOrdersQueryDto = { page: 2, limit: 10, status: 'DRAFT', search: 'demo' };
+
+    const result = await service.listOrders('org_1', query);
+
+    expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        organizationId: 'org_1',
+        status: 'DRAFT',
+        OR: [
+          { orderNumber: { contains: 'demo', mode: 'insensitive' } },
+          { customer: { is: { name: { contains: 'demo', mode: 'insensitive' } } } },
+        ],
+      },
+      skip: 10,
+      take: 10,
+    }));
+    expect(prisma.salesOrder.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({ organizationId: 'org_1', status: 'DRAFT' }),
+    });
+    expect(result.data[0]).toMatchObject({
+      id: 'order_1',
+      customer: { name: 'Demo Customer' },
+      warehouse: { name: 'Main warehouse' },
+      grandTotal: '24',
+    });
+    expect(result.meta).toEqual({ page: 2, limit: 10, total: 21, totalPages: 3 });
+  });
+
   it('rejects duplicate products in the same draft order', async () => {
     const prisma = {} as unknown as PrismaService;
     const service = new SalesOrdersService(

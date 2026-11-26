@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { PERMISSIONS } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
@@ -9,13 +9,25 @@ import { CurrentOrganization } from '../organizations/current-organization.decor
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
+import { ListSalesOrdersQueryDto } from './dto/list-sales-orders-query.dto';
 import { SalesOrdersService } from './sales-orders.service';
+import { SalesOrderListResponse } from './types/sales-order-list-response.type';
 import { SalesOrderResponse } from './types/sales-order-response.type';
 
 @Controller('sales-orders')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
 export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
+
+  @Get()
+  @RequirePermissions(PERMISSIONS.SALES_READ)
+  @UseGuards(PermissionsGuard)
+  list(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ListSalesOrdersQueryDto,
+  ): Promise<SalesOrderListResponse> {
+    return this.salesOrdersService.listOrders(organization.id, query);
+  }
 
   @Patch(':id/ship')
   @RequirePermissions(PERMISSIONS.SALES_APPROVE)
