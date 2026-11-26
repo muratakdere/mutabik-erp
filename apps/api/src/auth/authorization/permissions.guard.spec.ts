@@ -41,6 +41,25 @@ describe('PermissionsGuard', () => {
     ).toBe(true);
   });
 
+  it('allows a purchase manager to create purchase orders', () => {
+    const reflector = {
+      getAllAndOverride: jest.fn().mockReturnValue([PERMISSIONS.PURCHASE_CREATE]),
+    } as unknown as Reflector;
+    const guard = new PermissionsGuard(reflector);
+
+    expect(guard.canActivate(createContext({ organization: { role: RoleKey.PURCHASE_MANAGER } }))).toBe(true);
+  });
+
+  it('rejects a viewer from creating purchase orders', () => {
+    const reflector = {
+      getAllAndOverride: jest.fn().mockReturnValue([PERMISSIONS.PURCHASE_CREATE]),
+    } as unknown as Reflector;
+    const guard = new PermissionsGuard(reflector);
+
+    expect(() => guard.canActivate(createContext({ organization: { role: RoleKey.VIEWER } })))
+      .toThrow(ForbiddenException);
+  });
+
   it('rejects a role without the required permission', () => {
     const reflector = {
       getAllAndOverride: jest

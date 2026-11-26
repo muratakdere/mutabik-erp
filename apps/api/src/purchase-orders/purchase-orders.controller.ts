@@ -35,6 +35,8 @@ export class PurchaseOrdersController {
   }
 
   @Post()
+  @RequirePermissions(PERMISSIONS.PURCHASE_CREATE)
+  @UseGuards(PermissionsGuard)
   create(
     @CurrentOrganization() organization: OrganizationContext,
     @Body() dto: CreatePurchaseOrderDto,
