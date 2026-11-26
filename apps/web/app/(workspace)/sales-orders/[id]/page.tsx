@@ -109,19 +109,46 @@ export default function SalesOrderDetailPage() {
             <button className="mt-2 font-semibold underline" onClick={() => setRetryKey((value) => value + 1)} type="button">Tekrar dene</button>
           </div>
         ) : (
-          <OrderDetails order={current.order} />
+          <OrderDetails order={current.order} onOrderUpdated={() => setRetryKey((value) => value + 1)} />
         )}
       </div>
     </div>
   );
 }
 
-function OrderDetails({ order }: { order: SalesOrderDetail }) {
+function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOrderUpdated: () => void }) {
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
+  const [actionError, setActionError] = useState('');
   const steps = ['Taslak', 'Onay', 'Sevkiyat', 'Fatura'];
   const activeStep = order.status === 'INVOICED' ? 4
     : order.status === 'SHIPPED' ? 3
       : order.status === 'CONFIRMED' ? 2
         : 0;
+
+  async function confirmOrder() {
+    if (isConfirmingOrder) return;
+    setActionError('');
+    setIsConfirmingOrder(true);
+    try {
+      const response = await fetch(`/api/sales-orders/${encodeURIComponent(order.id)}/confirm`, {
+        method: 'PATCH',
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) throw new Error('Bu siparişi onaylama iznin yok. sales.approve izni gerekir.');
+        if (response.status === 409) throw new Error('Kullanılabilir stok yetersiz. Sipariş taslak olarak kaldı; stok durumunu kontrol et.');
+        throw new Error(getErrorMessage(body));
+      }
+      setIsConfirming(false);
+      onOrderUpdated();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Satış siparişi onaylanamadı.');
+    } finally {
+      setIsConfirmingOrder(false);
+    }
+  }
 
   return (
     <>
@@ -160,6 +187,27 @@ function OrderDetails({ order }: { order: SalesOrderDetail }) {
           </ol>
         </section>
       )}
+
+      {order.status === 'DRAFT' ? (
+        <section aria-label="Sıradaki işlem: sipariş onayı" className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Sıradaki işlem · Onay</p>
+          <h2 className="mt-1 font-semibold text-blue-950">Taslak siparişi onayla</h2>
+          <p className="mt-1 text-sm text-blue-900">Onayda kullanılabilir stok kontrol edilir ve sipariş miktarı rezerve edilir. Fiziksel stok sevkiyata kadar azalmaz.</p>
+          {actionError ? <p className="mt-3 text-sm text-red-700" role="alert">{actionError}</p> : null}
+          {!isConfirming ? (
+            <button className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800" onClick={() => { setActionError(''); setIsConfirming(true); }} type="button">Siparişi onayla</button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-white p-4">
+              <p className="text-sm font-semibold text-blue-950">{order.orderNumber} için {order.items.length} ürün satırındaki stok rezerve edilecek.</p>
+              <p className="mt-1 text-sm text-blue-900">Onaydan sonra sipariş durumu değişir. Devam edilsin mi?</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={isConfirmingOrder} onClick={() => void confirmOrder()} type="button">{isConfirmingOrder ? 'Onaylanıyor...' : 'Evet, siparişi onayla'}</button>
+                <button className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-100" disabled={isConfirmingOrder} onClick={() => setIsConfirming(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : null}
 
       <section aria-label="Sipariş tarafları" className="mt-5 grid gap-4 md:grid-cols-2">
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
