@@ -238,7 +238,9 @@ export default function PurchaseOrdersPage() {
                       {current.result.data.map((order) => (
                         <tr key={order.id}>
                           <td className="py-4 pr-4 font-semibold text-slate-900">
-                            {order.orderNumber}
+                            <Link className="text-blue-700 hover:underline" href={`/purchase-orders/${encodeURIComponent(order.id)}`}>
+                              {order.orderNumber}
+                            </Link>
                           </td>
                           <td className="py-4 pr-4">
                             <p className="font-medium text-slate-900">{order.supplier.name}</p>
