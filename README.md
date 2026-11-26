@@ -356,7 +356,7 @@ Development rules:
 
 ## Current Status
 
-The project is currently in Milestone 5: sales order and inventory workflow foundation.
+The project is now connecting the existing backend workflows to the Next.js workspace in small steps.
 
 Implemented so far:
 
@@ -379,7 +379,9 @@ Implemented so far:
 - Full sales order shipment with stock and reservation reduction
 - Internal invoice records created from shipped orders
 - Partial customer returns with transaction-safe stock movements
+- Next.js BFF with Redis-backed opaque sessions
+- Dashboard, inventory, and read-only product catalog screens
 
 Next planned step:
 
-- Add supplier return workflow and then begin dashboard/reporting foundations.
+- Add the product creation form to the workspace.
