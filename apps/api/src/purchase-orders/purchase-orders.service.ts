@@ -32,7 +32,12 @@ export class PurchaseOrdersService {
               { orderNumber: { contains: query.search, mode: 'insensitive' } },
               {
                 supplier: {
-                  is: { name: { contains: query.search, mode: 'insensitive' } },
+                  is: {
+                    OR: [
+                      { name: { contains: query.search, mode: 'insensitive' } },
+                      { code: { contains: query.search, mode: 'insensitive' } },
+                    ],
+                  },
                 },
               },
             ],

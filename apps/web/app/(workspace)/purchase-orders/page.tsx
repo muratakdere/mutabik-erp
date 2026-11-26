@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../../providers';
 
@@ -77,6 +76,15 @@ export default function PurchaseOrdersPage() {
   const requestKey = `${activeOrganizationId ?? ''}|${page}|${appliedStatus}|${appliedSearch}|${retryKey}`;
 
   useEffect(() => {
+    const timeout = setTimeout(() => {
+      setPage(1);
+      setAppliedSearch(searchInput.trim());
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [searchInput]);
+
+  useEffect(() => {
     if (!activeOrganizationId) return;
     const controller = new AbortController();
 
@@ -118,13 +126,6 @@ export default function PurchaseOrdersPage() {
     return () => controller.abort();
   }, [activeOrganizationId, appliedSearch, appliedStatus, page, requestKey]);
 
-  function applyFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPage(1);
-    setAppliedSearch(searchInput.trim());
-    setAppliedStatus(statusInput);
-  }
-
   const current = state?.key === requestKey ? state : null;
 
   return (
@@ -156,14 +157,14 @@ export default function PurchaseOrdersPage() {
             aria-label="Satın alma siparişi listesi"
             className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <form className="mb-5 flex flex-col gap-3 sm:flex-row" onSubmit={applyFilters}>
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row">
               <label className="flex-1 text-sm font-medium text-slate-700">
-                Sipariş veya tedarikçi ara
+                Sipariş numarası, tedarikçi adı veya kodu ara
                 <input
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   maxLength={100}
                   onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="Örn. PO-... veya tedarikçi adı"
+                  placeholder="Örn. PO-..., tedarikçi adı veya SUP-001"
                   value={searchInput}
                 />
               </label>
@@ -171,7 +172,12 @@ export default function PurchaseOrdersPage() {
                 Durum
                 <select
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  onChange={(event) => setStatusInput(event.target.value as PurchaseOrderStatus | '')}
+                  onChange={(event) => {
+                    const nextStatus = event.target.value as PurchaseOrderStatus | '';
+                    setStatusInput(nextStatus);
+                    setAppliedStatus(nextStatus);
+                    setPage(1);
+                  }}
                   value={statusInput}
                 >
                   {statusOptions.map((option) => (
@@ -181,13 +187,8 @@ export default function PurchaseOrdersPage() {
                   ))}
                 </select>
               </label>
-              <button
-                className="self-end rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                type="submit"
-              >
-                Filtrele
-              </button>
-            </form>
+              <p aria-live="polite" className="self-end pb-2 text-xs text-slate-500">Yazdıkça filtrelenir</p>
+            </div>
 
             {current === null ? (
               <p aria-live="polite" className="py-8 text-sm text-slate-600">

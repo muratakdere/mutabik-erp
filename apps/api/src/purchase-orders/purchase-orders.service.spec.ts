@@ -142,7 +142,16 @@ describe('PurchaseOrdersService', () => {
         status: 'PARTIALLY_RECEIVED',
         OR: [
           { orderNumber: { contains: 'demo', mode: 'insensitive' } },
-          { supplier: { is: { name: { contains: 'demo', mode: 'insensitive' } } } },
+          {
+            supplier: {
+              is: {
+                OR: [
+                  { name: { contains: 'demo', mode: 'insensitive' } },
+                  { code: { contains: 'demo', mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
         ],
       },
       skip: 10,
