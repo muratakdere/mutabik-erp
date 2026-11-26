@@ -8,6 +8,7 @@ import { useAuth } from '../providers';
 const navigationItems = [
   { href: '/dashboard', label: 'Genel bakış', icon: 'dashboard' },
   { href: '/products', label: 'Ürünler', icon: 'products' },
+  { href: '/warehouses', label: 'Depolar', icon: 'warehouses' },
   { href: '/inventory', label: 'Stok ve depo', icon: 'inventory' },
 ] as const;
 
@@ -53,6 +54,11 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
                 <>
                   <rect height="15" rx="2" width="16" x="4" y="5" />
                   <path d="M8 10h8M8 14h5" />
+                </>
+              ) : item.icon === 'warehouses' ? (
+                <>
+                  <path d="m3 9 9-6 9 6v11H3V9Z" />
+                  <path d="M8 20v-7h8v7M3 9h18" />
                 </>
               ) : (
                 <>
