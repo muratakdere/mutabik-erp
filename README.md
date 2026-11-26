@@ -380,9 +380,9 @@ Implemented so far:
 - Internal invoice records created from shipped orders
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
-- Dashboard, inventory, product, warehouse, customer, and supplier management screens
+- Dashboard, inventory, product, warehouse, customer, supplier, and purchase order list screens
 - Tenant-scoped sales and purchase order list APIs with search, status filters, and pagination
 
 Next planned step:
 
-- Build the purchasing and sales order list screens on top of the list APIs.
+- Build the sales order list screen on top of its list API.
