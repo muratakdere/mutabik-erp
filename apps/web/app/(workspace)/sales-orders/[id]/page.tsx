@@ -120,6 +120,9 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
   const [isConfirming, setIsConfirming] = useState(false);
   const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [isConfirmingShipment, setIsConfirmingShipment] = useState(false);
+  const [isShipping, setIsShipping] = useState(false);
+  const [shipmentError, setShipmentError] = useState('');
   const steps = ['Taslak', 'Onay', 'Sevkiyat', 'Fatura'];
   const activeStep = order.status === 'INVOICED' ? 4
     : order.status === 'SHIPPED' ? 3
@@ -147,6 +150,30 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
       setActionError(cause instanceof Error ? cause.message : 'Satış siparişi onaylanamadı.');
     } finally {
       setIsConfirmingOrder(false);
+    }
+  }
+
+  async function shipOrder() {
+    if (isShipping) return;
+    setShipmentError('');
+    setIsShipping(true);
+    try {
+      const response = await fetch(`/api/sales-orders/${encodeURIComponent(order.id)}/ship`, {
+        method: 'PATCH',
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) throw new Error('Bu siparişi sevk etme iznin yok. sales.approve izni gerekir.');
+        if (response.status === 409) throw new Error('Sevkiyat için beklenen stok rezervasyonu bulunamadı. Stok ve sipariş durumunu kontrol et; sipariş sevk edilmedi.');
+        throw new Error(getErrorMessage(body));
+      }
+      setIsConfirmingShipment(false);
+      onOrderUpdated();
+    } catch (cause) {
+      setShipmentError(cause instanceof Error ? cause.message : 'Satış siparişi sevk edilemedi.');
+    } finally {
+      setIsShipping(false);
     }
   }
 
@@ -203,6 +230,27 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
               <div className="mt-4 flex flex-wrap gap-2">
                 <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={isConfirmingOrder} onClick={() => void confirmOrder()} type="button">{isConfirmingOrder ? 'Onaylanıyor...' : 'Evet, siparişi onayla'}</button>
                 <button className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-100" disabled={isConfirmingOrder} onClick={() => setIsConfirming(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {order.status === 'CONFIRMED' ? (
+        <section aria-label="Sıradaki işlem: sevkiyat" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Sıradaki işlem · Sevkiyat</p>
+          <h2 className="mt-1 font-semibold text-amber-950">Onaylı siparişi sevk et</h2>
+          <p className="mt-1 text-sm text-amber-900">Sevkiyatta sipariş miktarı eldeki stoktan düşer, ayrılmış rezervasyon kapatılır ve stok hareketi kaydedilir.</p>
+          {shipmentError ? <p className="mt-3 text-sm text-red-700" role="alert">{shipmentError}</p> : null}
+          {!isConfirmingShipment ? (
+            <button className="mt-4 rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800" onClick={() => { setShipmentError(''); setIsConfirmingShipment(true); }} type="button">Sevkiyatı başlat</button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-white p-4">
+              <p className="text-sm font-semibold text-amber-950">{order.orderNumber} siparişi için {order.items.length} ürün satırı sevk edilecek.</p>
+              <p className="mt-1 text-sm text-amber-900">Bu işlem stok bakiyesini ve sipariş durumunu günceller. Devam edilsin mi?</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50" disabled={isShipping} onClick={() => void shipOrder()} type="button">{isShipping ? 'Sevk ediliyor...' : 'Evet, siparişi sevk et'}</button>
+                <button className="rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100" disabled={isShipping} onClick={() => setIsConfirmingShipment(false)} type="button">Vazgeç</button>
               </div>
             </div>
           )}
