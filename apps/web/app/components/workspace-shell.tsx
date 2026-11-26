@@ -10,6 +10,7 @@ const navigationItems = [
   { href: '/products', label: 'Ürünler', icon: 'products' },
   { href: '/customers', label: 'Müşteriler', icon: 'customers' },
   { href: '/suppliers', label: 'Tedarikçiler', icon: 'suppliers' },
+  { href: '/sales-orders', label: 'Satış', icon: 'sales' },
   { href: '/purchase-orders', label: 'Satın alma', icon: 'purchases' },
   { href: '/warehouses', label: 'Depolar', icon: 'warehouses' },
   { href: '/inventory', label: 'Stok ve depo', icon: 'inventory' },
@@ -75,6 +76,11 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
               ) : item.icon === 'purchases' ? (
                 <>
                   <path d="M3 7h18M5 7l1 14h12l1-14M9 7V4h6v3M9 11v6M15 11v6" />
+                </>
+              ) : item.icon === 'sales' ? (
+                <>
+                  <path d="M4 5h16v14H4zM8 9h8M8 13h5M8 17h3" />
+                  <path d="m15 15 2 2 4-5" />
                 </>
               ) : (
                 <>
