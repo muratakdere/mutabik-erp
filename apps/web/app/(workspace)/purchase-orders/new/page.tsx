@@ -105,10 +105,10 @@ function ProductPicker({
 
   if (selectedProduct) {
     return (
-      <div className="flex min-h-10 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+      <div aria-label={`${selectedProduct.name} seçildi`} className="flex min-h-10 items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2" role="status">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-slate-900">{selectedProduct.name}</p>
-          <p className="text-xs text-slate-500">{selectedProduct.sku} · {selectedProduct.unit}</p>
+          <p className="text-xs text-emerald-800">Seçildi · {selectedProduct.sku} · {selectedProduct.unit}</p>
         </div>
         <button className="shrink-0 text-xs font-semibold text-blue-700 hover:underline" onClick={() => { setSearch(''); onSelect(null); }} type="button">
           Değiştir
@@ -126,11 +126,11 @@ function ProductPicker({
         className={inputClass}
         maxLength={100}
         onChange={(event) => setSearch(event.target.value)}
-        placeholder="Ürün adı veya SKU yaz"
+        placeholder="Ürün adı veya SKU yaz; sonuçtan seç"
         value={search}
       />
       {search.trim().length < 2 ? (
-        <p className="mt-1 text-xs text-slate-500">Aramak için en az 2 karakter yaz.</p>
+      <p className="mt-1 text-xs text-slate-500">En az 2 karakter yaz, sonra listede çıkan ürüne tıkla. Ürün yeşil kutuda görünüyorsa seçilmiştir.</p>
       ) : !currentSearchState || currentSearchState.status === 'loading' ? (
         <p aria-live="polite" className="mt-1 text-xs text-slate-500">Ürünler aranıyor...</p>
       ) : currentSearchState.status === 'error' ? (
@@ -241,8 +241,14 @@ export default function CreatePurchaseOrderPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (!supplierId || !warehouseId || lines.some((line) => !line.product)) {
-      setError('Tedarikçi, depo ve her sipariş kalemi için ürün seçmelisin.');
+    const missingFields: string[] = [];
+    if (!supplierId) missingFields.push('Tedarikçi seç.');
+    if (!warehouseId) missingFields.push('Teslim alınacak depoyu seç.');
+    lines.forEach((line, index) => {
+      if (!line.product) missingFields.push(`Ürün ${index + 1} için arama sonucundan bir ürün seç.`);
+    });
+    if (missingFields.length > 0) {
+      setError(missingFields.join(' '));
       return;
     }
     const productIds = lines.map((line) => line.product!.id);
@@ -367,7 +373,7 @@ export default function CreatePurchaseOrderPage() {
                     </div>
                     <div className="grid gap-3 md:grid-cols-4">
                       <div className="md:col-span-2">
-                        <label className="text-sm font-medium text-slate-700">Ürün</label>
+                        <label className="text-sm font-medium text-slate-700">Ürün <span className="text-red-600">*</span></label>
                         <ProductPicker
                           onSelect={(product) => selectProduct(line.key, product)}
                           selectedProduct={line.product}
