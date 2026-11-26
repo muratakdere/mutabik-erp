@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { redis } from '@/lib/redis';
 import { createSession, deleteSession } from '@/lib/session-store';
-import { GET } from './route';
+import { GET, POST } from './route';
 
 jest.mock('next/server', () => ({
   ...jest.requireActual('next/server'),
@@ -64,6 +64,77 @@ describeWithRedis('BFF purchase order list (Redis database 15)', () => {
 
     const anonymous = await GET(new NextRequest('http://localhost:3001/api/purchase-orders'));
     expect(anonymous.status).toBe(401);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('creates a purchase draft with validated data and the session organization', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: 'purchase-order-1', orderNumber: 'PO-001', status: 'DRAFT' }), { status: 201 }),
+    );
+    const response = await POST(new NextRequest('http://localhost:3001/api/purchase-orders', {
+      method: 'POST',
+      headers: {
+        Cookie: `mutabik_session=${sessionId}`,
+        Origin: 'http://localhost:3001',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        supplierId: ' supplier_1 ',
+        warehouseId: 'warehouse_1',
+        items: [{ productId: 'product_1', quantity: 5, unitCost: 12.5, taxRate: 20 }],
+        notes: '  Acil teslimat  ',
+      }),
+    }));
+
+    expect(response.status).toBe(201);
+    const [url, options] = upstream.mock.calls[0];
+    expect(String(url)).toContain('/purchase-orders');
+    expect(options?.method).toBe('POST');
+    expect(options?.headers).toEqual({
+      Authorization: 'Bearer purchase-orders-test-token',
+      'X-Organization-Id': 'org-purchase-orders-test',
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.parse(String(options?.body))).toEqual({
+      supplierId: 'supplier_1',
+      warehouseId: 'warehouse_1',
+      items: [{ productId: 'product_1', quantity: 5, unitCost: 12.5, taxRate: 20 }],
+      notes: 'Acil teslimat',
+    });
+  });
+
+  it('rejects foreign origins, duplicate products, and invalid quantities before forwarding', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch');
+    const payload = {
+      supplierId: 'supplier_1',
+      warehouseId: 'warehouse_1',
+      items: [
+        { productId: 'product_1', quantity: 1, unitCost: 2 },
+        { productId: 'product_1', quantity: 2, unitCost: 2 },
+      ],
+    };
+    const foreign = await POST(new NextRequest('http://localhost:3001/api/purchase-orders', {
+      method: 'POST',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'https://foreign.example' },
+      body: JSON.stringify(payload),
+    }));
+    const duplicate = await POST(new NextRequest('http://localhost:3001/api/purchase-orders', {
+      method: 'POST',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'http://localhost:3001' },
+      body: JSON.stringify(payload),
+    }));
+    const invalidQuantity = await POST(new NextRequest('http://localhost:3001/api/purchase-orders', {
+      method: 'POST',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'http://localhost:3001' },
+      body: JSON.stringify({
+        ...payload,
+        items: [{ productId: 'product_1', quantity: 0, unitCost: 2 }],
+      }),
+    }));
+
+    expect(foreign.status).toBe(403);
+    expect(duplicate.status).toBe(400);
+    expect(invalidQuantity.status).toBe(400);
     expect(upstream).not.toHaveBeenCalled();
   });
 });

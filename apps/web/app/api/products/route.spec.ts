@@ -36,7 +36,7 @@ describeWithRedis('BFF product list (Redis database 15)', () => {
     const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ data: [], meta: { page: 2, limit: 20, total: 0, totalPages: 0 } }), { status: 200 }),
     );
-    const request = new NextRequest('http://localhost:3001/api/products?page=2&search=kalem', {
+    const request = new NextRequest('http://localhost:3001/api/products?page=2&limit=75&search=kalem&isActive=true', {
       headers: { Cookie: `mutabik_session=${sessionId}` },
     });
 
@@ -44,7 +44,7 @@ describeWithRedis('BFF product list (Redis database 15)', () => {
 
     expect(response.status).toBe(200);
     const [url, options] = upstream.mock.calls[0];
-    expect(String(url)).toContain('/products?page=2&limit=20&search=kalem');
+    expect(String(url)).toContain('/products?page=2&limit=75&search=kalem&isActive=true');
     expect(options?.headers).toEqual({
       Authorization: 'Bearer test-access-token',
       'X-Organization-Id': 'org-ali',

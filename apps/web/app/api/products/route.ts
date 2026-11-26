@@ -27,10 +27,17 @@ export async function GET(request: NextRequest) {
   await connection();
 
   const page = Number(request.nextUrl.searchParams.get('page') ?? '1');
+  const limit = Number(request.nextUrl.searchParams.get('limit') ?? '20');
   const search = request.nextUrl.searchParams.get('search')?.trim() ?? '';
-  if (!Number.isSafeInteger(page) || page < 1 || search.length > 100) {
+  const isActive = request.nextUrl.searchParams.get('isActive');
+  if (
+    !Number.isSafeInteger(page) || page < 1 ||
+    !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+    search.length > 100 ||
+    (isActive !== null && isActive !== 'true' && isActive !== 'false')
+  ) {
     return NextResponse.json(
-      { message: 'Geçerli bir sayfa ve en fazla 100 karakterlik arama girin.' },
+      { message: 'Sayfa, limit, aktiflik filtresi veya arama değerini kontrol edin.' },
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
     );
   }
@@ -78,8 +85,9 @@ export async function GET(request: NextRequest) {
   try {
     const url = new URL(`${apiUrl}/products`);
     url.searchParams.set('page', String(page));
-    url.searchParams.set('limit', '20');
+    url.searchParams.set('limit', String(limit));
     if (search) url.searchParams.set('search', search);
+    if (isActive !== null) url.searchParams.set('isActive', isActive);
 
     const upstream = await fetch(url, {
       headers: {
