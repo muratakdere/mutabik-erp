@@ -22,6 +22,24 @@ const customer = {
 };
 
 describe('CustomersService', () => {
+  it('lists only customers belonging to the active organization', async () => {
+    const prisma = {
+      customer: {
+        findMany: jest.fn().mockResolvedValue([customer]),
+      },
+    } as unknown as PrismaService;
+    const service = new CustomersService(prisma);
+
+    const result = await service.listCustomers('org_1');
+
+    expect(prisma.customer.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org_1' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].organizationId).toBe('org_1');
+  });
+
   it('creates a customer with the organization context supplied by the server', async () => {
     const prisma = {
       customer: {
