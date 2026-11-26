@@ -60,6 +60,7 @@ describe('PurchaseOrdersService', () => {
       }],
       supplier: { id: 'supplier_1', code: 'SUP-001', name: 'Demo Supplier' },
       warehouse: { id: 'warehouse_1', code: 'WH-01', name: 'Main warehouse' },
+      supplierInvoice: null,
     };
     const prisma = {
       purchaseOrder: { findFirst: jest.fn().mockResolvedValue(detailOrder) },
@@ -77,6 +78,16 @@ describe('PurchaseOrdersService', () => {
         items: true,
         supplier: { select: { id: true, code: true, name: true } },
         warehouse: { select: { id: true, code: true, name: true } },
+        supplierInvoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            supplierInvoiceNumber: true,
+            status: true,
+            grandTotal: true,
+            issuedAt: true,
+          },
+        },
       },
     });
     expect(result).toMatchObject({
@@ -84,6 +95,7 @@ describe('PurchaseOrdersService', () => {
       status: 'PARTIALLY_RECEIVED',
       supplier: { name: 'Demo Supplier' },
       warehouse: { name: 'Main warehouse' },
+      supplierInvoice: null,
       items: [{ quantity: '10', receivedQuantity: '6', productSku: 'SKU-001' }],
     });
   });

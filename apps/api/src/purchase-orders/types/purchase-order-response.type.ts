@@ -32,4 +32,12 @@ export interface PurchaseOrderResponse {
 export interface PurchaseOrderDetailResponse extends PurchaseOrderResponse {
   supplier: { id: string; code: string; name: string };
   warehouse: { id: string; code: string; name: string };
+  supplierInvoice: {
+    id: string;
+    invoiceNumber: string;
+    supplierInvoiceNumber: string | null;
+    status: string;
+    grandTotal: string;
+    issuedAt: string;
+  } | null;
 }

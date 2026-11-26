@@ -380,9 +380,9 @@ Implemented so far:
 - Internal invoice records created from shipped orders
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
-- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, purchase order draft creation/details, draft approval, and partial goods receipt
+- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, purchase order draft creation/details, draft approval, partial goods receipt, and supplier invoice recording
 - Tenant-scoped sales and purchase order list/detail APIs with search, status filters, and pagination
 
 Next planned step:
 
-- Add supplier invoice creation to the purchase order workflow.
+- Continue with the next purchase workflow screen after manually verifying supplier invoice creation on a fully received demo order.

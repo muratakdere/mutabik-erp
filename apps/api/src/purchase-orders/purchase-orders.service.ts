@@ -173,6 +173,16 @@ export class PurchaseOrdersService {
         items: true,
         supplier: { select: { id: true, code: true, name: true } },
         warehouse: { select: { id: true, code: true, name: true } },
+        supplierInvoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            supplierInvoiceNumber: true,
+            status: true,
+            grandTotal: true,
+            issuedAt: true,
+          },
+        },
       },
     });
 
@@ -184,6 +194,13 @@ export class PurchaseOrdersService {
       ...this.toResponse(order),
       supplier: order.supplier,
       warehouse: order.warehouse,
+      supplierInvoice: order.supplierInvoice
+        ? {
+            ...order.supplierInvoice,
+            grandTotal: order.supplierInvoice.grandTotal.toString(),
+            issuedAt: order.supplierInvoice.issuedAt.toISOString(),
+          }
+        : null,
     };
   }
 
