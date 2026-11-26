@@ -22,6 +22,24 @@ const supplier = {
 };
 
 describe('SuppliersService', () => {
+  it('lists only suppliers belonging to the active organization', async () => {
+    const prisma = {
+      supplier: {
+        findMany: jest.fn().mockResolvedValue([supplier]),
+      },
+    } as unknown as PrismaService;
+    const service = new SuppliersService(prisma);
+
+    const result = await service.listSuppliers('org_1');
+
+    expect(prisma.supplier.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org_1' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].organizationId).toBe('org_1');
+  });
+
   it('creates a supplier with the organization context supplied by the server', async () => {
     const prisma = {
       supplier: {

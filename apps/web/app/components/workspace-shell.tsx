@@ -9,6 +9,7 @@ const navigationItems = [
   { href: '/dashboard', label: 'Genel bakış', icon: 'dashboard' },
   { href: '/products', label: 'Ürünler', icon: 'products' },
   { href: '/customers', label: 'Müşteriler', icon: 'customers' },
+  { href: '/suppliers', label: 'Tedarikçiler', icon: 'suppliers' },
   { href: '/warehouses', label: 'Depolar', icon: 'warehouses' },
   { href: '/inventory', label: 'Stok ve depo', icon: 'inventory' },
 ] as const;
@@ -65,6 +66,10 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
                 <>
                   <circle cx="9" cy="8" r="3" />
                   <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1" />
+                </>
+              ) : item.icon === 'suppliers' ? (
+                <>
+                  <path d="M4 20V7l8-4 8 4v13M8 20v-5h8v5M8 9h.01M12 9h.01M16 9h.01" />
                 </>
               ) : (
                 <>

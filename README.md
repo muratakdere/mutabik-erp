@@ -380,8 +380,8 @@ Implemented so far:
 - Internal invoice records created from shipped orders
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
-- Dashboard, inventory, product, warehouse, and customer management screens
+- Dashboard, inventory, product, warehouse, customer, and supplier list screens
 
 Next planned step:
 
-- Add supplier list and creation screens to the workspace.
+- Add supplier creation and editing to the workspace.
