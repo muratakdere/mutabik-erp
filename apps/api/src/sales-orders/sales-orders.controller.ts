@@ -12,7 +12,10 @@ import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { ListSalesOrdersQueryDto } from './dto/list-sales-orders-query.dto';
 import { SalesOrdersService } from './sales-orders.service';
 import { SalesOrderListResponse } from './types/sales-order-list-response.type';
-import { SalesOrderResponse } from './types/sales-order-response.type';
+import {
+  SalesOrderDetailResponse,
+  SalesOrderResponse,
+} from './types/sales-order-response.type';
 
 @Controller('sales-orders')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
@@ -27,6 +30,16 @@ export class SalesOrdersController {
     @Query() query: ListSalesOrdersQueryDto,
   ): Promise<SalesOrderListResponse> {
     return this.salesOrdersService.listOrders(organization.id, query);
+  }
+
+  @Get(':id')
+  @RequirePermissions(PERMISSIONS.SALES_READ)
+  @UseGuards(PermissionsGuard)
+  getOne(
+    @Param('id') orderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<SalesOrderDetailResponse> {
+    return this.salesOrdersService.getOrder(organization.id, orderId);
   }
 
   @Patch(':id/ship')

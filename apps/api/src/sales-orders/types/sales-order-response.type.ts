@@ -1,4 +1,4 @@
-import { SalesOrderStatus } from '@prisma/client';
+import { InvoiceStatus, SalesOrderStatus } from '@prisma/client';
 
 export interface SalesOrderItemResponse {
   id: string;
@@ -26,4 +26,16 @@ export interface SalesOrderResponse {
   grandTotal: string;
   notes: string | null;
   items: SalesOrderItemResponse[];
+}
+
+export interface SalesOrderDetailResponse extends SalesOrderResponse {
+  customer: { id: string; code: string; name: string };
+  warehouse: { id: string; code: string; name: string };
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    status: InvoiceStatus;
+    grandTotal: string;
+    issuedAt: string;
+  } | null;
 }

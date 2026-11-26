@@ -51,6 +51,73 @@ const order = {
 };
 
 describe('SalesOrdersService', () => {
+  it('returns sales order details only from the requested organization', async () => {
+    const issuedAt = new Date('2026-11-20T00:00:00.000Z');
+    const detailOrder = {
+      ...order,
+      customer: { id: 'customer_1', code: 'C-001', name: 'Demo Customer' },
+      warehouse: { id: 'warehouse_1', code: 'WH-01', name: 'Main warehouse' },
+      invoice: {
+        id: 'invoice_1',
+        invoiceNumber: 'INV-001',
+        status: 'ISSUED',
+        grandTotal: new Prisma.Decimal('24.00'),
+        issuedAt,
+      },
+    };
+    const prisma = {
+      salesOrder: { findFirst: jest.fn().mockResolvedValue(detailOrder) },
+    } as unknown as PrismaService;
+    const service = new SalesOrdersService(
+      prisma,
+      {} as InventoryService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+
+    const result = await service.getOrder('org_1', 'order_1');
+
+    expect(prisma.salesOrder.findFirst).toHaveBeenCalledWith({
+      where: { id: 'order_1', organizationId: 'org_1' },
+      include: {
+        items: true,
+        customer: { select: { id: true, code: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+        invoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            status: true,
+            grandTotal: true,
+            issuedAt: true,
+          },
+        },
+      },
+    });
+    expect(result).toMatchObject({
+      id: 'order_1',
+      customer: { name: 'Demo Customer' },
+      warehouse: { name: 'Main warehouse' },
+      invoice: { invoiceNumber: 'INV-001', grandTotal: '24', issuedAt: issuedAt.toISOString() },
+      items: [{ productSku: 'SKU-001', quantity: '2', unitPrice: '10' }],
+    });
+  });
+
+  it('treats a sales order from another organization as not found', async () => {
+    const prisma = {
+      salesOrder: { findFirst: jest.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const service = new SalesOrdersService(
+      prisma,
+      {} as InventoryService,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(service.getOrder('org_1', 'foreign_order')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.salesOrder.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'foreign_order', organizationId: 'org_1' },
+    }));
+  });
+
   it('lists tenant-scoped sales orders with status/search filters and pagination', async () => {
     const listedOrder = {
       id: 'order_1',

@@ -243,7 +243,8 @@ function CreateSalesOrderForm({ activeOrganizationId }: { activeOrganizationId: 
             <h2 className="mt-1 text-xl font-bold text-emerald-950">{createdOrder.orderNumber}</h2>
             <p className="mt-2 text-sm text-emerald-900">Tahmini toplam: {money.format(Number(createdOrder.grandTotal))}. Sipariş taslaktır; stok henüz rezerve edilmedi.</p>
             <div className="mt-4 flex flex-wrap gap-3">
-              <Link className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" href="/sales-orders">Satış siparişleri listesine git</Link>
+              <Link className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" href={`/sales-orders/${encodeURIComponent(createdOrder.id)}`}>Sipariş detayını aç</Link>
+              <Link className="rounded-lg border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100" href="/sales-orders">Satış siparişleri listesine git</Link>
               <button className="rounded-lg border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100" onClick={() => { setCreatedOrder(null); setCustomerId(''); setWarehouseId(''); setNotes(''); setLines([{ key: nextLineKey, product: null, quantity: '1' }]); setNextLineKey((value) => value + 1); }} type="button">Yeni sipariş oluştur</button>
             </div>
           </section>

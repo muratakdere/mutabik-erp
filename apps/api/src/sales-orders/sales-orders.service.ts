@@ -7,7 +7,10 @@ import { InventoryService } from '../inventory/inventory.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { ListSalesOrdersQueryDto } from './dto/list-sales-orders-query.dto';
 import { SalesOrderListResponse } from './types/sales-order-list-response.type';
-import { SalesOrderResponse } from './types/sales-order-response.type';
+import {
+  SalesOrderDetailResponse,
+  SalesOrderResponse,
+} from './types/sales-order-response.type';
 
 @Injectable()
 export class SalesOrdersService {
@@ -70,6 +73,46 @@ export class SalesOrdersService {
         total,
         totalPages: Math.ceil(total / query.limit),
       },
+    };
+  }
+
+  async getOrder(
+    organizationId: string,
+    orderId: string,
+  ): Promise<SalesOrderDetailResponse> {
+    const order = await this.prisma.salesOrder.findFirst({
+      where: { id: orderId, organizationId },
+      include: {
+        items: true,
+        customer: { select: { id: true, code: true, name: true } },
+        warehouse: { select: { id: true, code: true, name: true } },
+        invoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            status: true,
+            grandTotal: true,
+            issuedAt: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Sales order not found.');
+    }
+
+    return {
+      ...this.toResponse(order),
+      customer: order.customer,
+      warehouse: order.warehouse,
+      invoice: order.invoice
+        ? {
+            ...order.invoice,
+            grandTotal: order.invoice.grandTotal.toString(),
+            issuedAt: order.invoice.issuedAt.toISOString(),
+          }
+        : null,
     };
   }
 
