@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { redis } from '@/lib/redis';
 import { createSession, deleteSession } from '@/lib/session-store';
-import { GET } from './route';
+import { GET, POST } from './route';
 
 jest.mock('next/server', () => ({
   ...jest.requireActual('next/server'),
@@ -53,5 +53,47 @@ describeWithRedis('BFF customer list (Redis database 15)', () => {
 
     expect(response.status).toBe(401);
     expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('validates and forwards create data with the active organization', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: 'customer-2', code: 'C-002' }), { status: 201 }),
+    );
+    const response = await POST(new NextRequest('http://localhost:3001/api/customers', {
+      method: 'POST',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'http://localhost:3001' },
+      body: JSON.stringify({ code: ' c-002 ', name: 'Müşteri B', email: 'b@example.com' }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(upstream.mock.calls[0][1]?.headers).toMatchObject({
+      Authorization: 'Bearer customer-test-token',
+      'X-Organization-Id': 'org-customer-test',
+    });
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toEqual({
+      code: 'C-002', name: 'Müşteri B', email: 'b@example.com',
+    });
+  });
+
+  it('rejects invalid fields and duplicate customer code before/after forwarding', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch');
+    const invalid = await POST(new NextRequest('http://localhost:3001/api/customers', {
+      method: 'POST',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'http://localhost:3001' },
+      body: JSON.stringify({ code: 'C-003', name: 'Bad Email', email: 'not-an-email' }),
+    }));
+    expect(invalid.status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+
+    upstream.mockResolvedValueOnce(new Response(
+      JSON.stringify({ message: 'Customer code already exists in this organization.' }),
+      { status: 409 },
+    ));
+    const duplicate = await POST(new NextRequest('http://localhost:3001/api/customers', {
+      method: 'POST',
+      headers: { Cookie: `mutabik_session=${sessionId}`, Origin: 'http://localhost:3001' },
+      body: JSON.stringify({ code: 'C-001', name: 'Duplicate' }),
+    }));
+    expect(duplicate.status).toBe(409);
   });
 });
