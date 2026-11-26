@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useAuth } from '../../../providers';
 
 type PurchaseOrderStatus =
@@ -141,7 +142,7 @@ export default function PurchaseOrderDetailPage() {
             </button>
           </div>
         ) : (
-          <OrderDetails order={current.order} onApproved={() => setRetryKey((value) => value + 1)} />
+          <OrderDetails order={current.order} onOrderUpdated={() => setRetryKey((value) => value + 1)} />
         )}
       </div>
     </div>
@@ -150,10 +151,10 @@ export default function PurchaseOrderDetailPage() {
 
 function OrderDetails({
   order,
-  onApproved,
+  onOrderUpdated,
 }: {
   order: PurchaseOrderDetail;
-  onApproved: () => void;
+  onOrderUpdated: () => void;
 }) {
   const [isConfirmingApproval, setIsConfirmingApproval] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
@@ -176,7 +177,7 @@ function OrderDetails({
         throw new Error(getErrorMessage(body));
       }
       setIsConfirmingApproval(false);
-      onApproved();
+      onOrderUpdated();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Sipariş onaylanamadı.');
     } finally {
@@ -286,6 +287,10 @@ function OrderDetails({
         </div>
       </section>
 
+      {(order.status === 'APPROVED' || order.status === 'PARTIALLY_RECEIVED') ? (
+        <GoodsReceiptForm order={order} onCompleted={onOrderUpdated} />
+      ) : null}
+
       <section className="mt-5 grid gap-4 md:grid-cols-[1fr_320px]">
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="font-semibold text-slate-900">Sipariş notu</h2>
@@ -301,5 +306,182 @@ function OrderDetails({
         </article>
       </section>
     </>
+  );
+}
+
+function GoodsReceiptForm({
+  order,
+  onCompleted,
+}: {
+  order: PurchaseOrderDetail;
+  onCompleted: () => void;
+}) {
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [pendingItems, setPendingItems] = useState<Array<{
+    purchaseOrderItemId: string;
+    productName: string;
+    quantity: number;
+  }> | null>(null);
+
+  const receivableItems = order.items
+    .map((item) => ({
+      ...item,
+      remaining: Math.max(0, Number(item.quantity) - Number(item.receivedQuantity)),
+    }))
+    .filter((item) => item.remaining > 0);
+
+  function prepareReceipt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    const items: Array<{ purchaseOrderItemId: string; productName: string; quantity: number }> = [];
+
+    for (const item of receivableItems) {
+      const rawQuantity = quantities[item.id]?.trim() ?? '';
+      if (!rawQuantity) continue;
+      const quantity = Number(rawQuantity);
+      if (!Number.isFinite(quantity) || quantity < 0.001 || quantity > item.remaining) {
+        setError(`${item.productName} için miktar 0,001 ile kalan ${quantityFormat.format(item.remaining)} arasında olmalı.`);
+        return;
+      }
+      if (Math.abs(quantity * 1000 - Math.round(quantity * 1000)) >= 1e-8) {
+        setError(`${item.productName} miktarı en fazla 3 ondalık basamak içerebilir.`);
+        return;
+      }
+      items.push({ purchaseOrderItemId: item.id, productName: item.productName, quantity });
+    }
+
+    if (items.length === 0) {
+      setError('Mal kabul için en az bir ürün miktarı girmelisin.');
+      return;
+    }
+
+    setPendingItems(items);
+    setIsConfirming(true);
+  }
+
+  async function confirmReceipt() {
+    if (!pendingItems || isSaving) return;
+    setError('');
+    setIsSaving(true);
+    try {
+      const response = await fetch(`/api/purchase-orders/${encodeURIComponent(order.id)}/receipts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: pendingItems.map(({ purchaseOrderItemId, quantity }) => ({ purchaseOrderItemId, quantity })),
+          ...(notes.trim() ? { notes: notes.trim() } : {}),
+        }),
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) {
+          throw new Error('Mal kabul yapma iznin yok. Bu işlem için inventory.adjust izni gerekir.');
+        }
+        if (response.status === 409) {
+          throw new Error('Girilen miktar kalan sipariş miktarını aşıyor. Sipariş bilgilerini yenileyip tekrar dene.');
+        }
+        throw new Error(getErrorMessage(body));
+      }
+
+      setIsConfirming(false);
+      setPendingItems(null);
+      setQuantities({});
+      setNotes('');
+      onCompleted();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Mal kabul kaydedilemedi.');
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  if (receivableItems.length === 0) return null;
+
+  return (
+    <section aria-label="Mal kabul" className="mt-5 rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+      <div className="mb-4">
+        <h2 className="font-semibold text-slate-900">Mal kabul</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Teslim gelen miktarları yaz. Kaydedince bu miktarlar seçili depodaki stoğa eklenir.
+        </p>
+      </div>
+
+      {!isConfirming ? (
+        <form onSubmit={prepareReceipt}>
+          <div className="space-y-3">
+            {receivableItems.map((item) => (
+              <label className="grid items-center gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_180px]" key={item.id}>
+                <span>
+                  <span className="block text-sm font-medium text-slate-900">{item.productName}</span>
+                  <span className="block text-xs text-slate-500">
+                    Sipariş {quantityFormat.format(Number(item.quantity))} · Alınan {quantityFormat.format(Number(item.receivedQuantity))} · Kalan en fazla {quantityFormat.format(item.remaining)} {item.unit}
+                  </span>
+                </span>
+                <span className="text-sm font-medium text-slate-700">
+                  Gelen miktar
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    max={item.remaining}
+                    min="0.001"
+                    onChange={(event) => setQuantities((current) => ({ ...current, [item.id]: event.target.value }))}
+                    placeholder="Teslim gelen miktar"
+                    step="0.001"
+                    type="number"
+                    value={quantities[item.id] ?? ''}
+                  />
+                </span>
+              </label>
+            ))}
+          </div>
+          <label className="mt-4 block text-sm font-medium text-slate-700">
+            Mal kabul notu <span className="font-normal text-slate-500">(isteğe bağlı)</span>
+            <textarea
+              className="mt-1 min-h-20 w-full resize-y rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              maxLength={1000}
+              onChange={(event) => setNotes(event.target.value)}
+              value={notes}
+            />
+          </label>
+          {error ? <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p> : null}
+          <button className="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700" type="submit">
+            Mal kabul miktarlarını kontrol et
+          </button>
+        </form>
+      ) : (
+        <div className="rounded-xl bg-amber-50 p-4">
+          <h3 className="font-semibold text-amber-950">Stoğa eklenecek miktarları doğrula</h3>
+          <ul className="mt-2 space-y-1 text-sm text-amber-900">
+            {pendingItems?.map((item) => (
+              <li key={item.purchaseOrderItemId}>{item.productName}: {quantityFormat.format(item.quantity)}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-amber-900">Onayladığında stok hareketi ve mal kabul kaydı aynı transaction içinde oluşturulur.</p>
+          {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error}</p> : null}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+              disabled={isSaving}
+              onClick={() => void confirmReceipt()}
+              type="button"
+            >
+              {isSaving ? 'Mal kabul kaydediliyor...' : 'Evet, mal kabulü kaydet'}
+            </button>
+            <button
+              className="rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100"
+              disabled={isSaving}
+              onClick={() => { setIsConfirming(false); setPendingItems(null); }}
+              type="button"
+            >
+              Miktarları düzenle
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
