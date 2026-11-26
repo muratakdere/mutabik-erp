@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -11,13 +11,25 @@ import { CurrentOrganization } from '../organizations/current-organization.decor
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { ListPurchaseOrdersQueryDto } from './dto/list-purchase-orders-query.dto';
 import { PurchaseOrderResponse } from './types/purchase-order-response.type';
+import { PurchaseOrderListResponse } from './types/purchase-order-list-response.type';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
 @Controller('purchase-orders')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard)
 export class PurchaseOrdersController {
   constructor(private readonly purchaseOrdersService: PurchaseOrdersService) {}
+
+  @Get()
+  @RequirePermissions(PERMISSIONS.PURCHASE_READ)
+  @UseGuards(PermissionsGuard)
+  list(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ListPurchaseOrdersQueryDto,
+  ): Promise<PurchaseOrderListResponse> {
+    return this.purchaseOrdersService.listOrders(organization.id, query);
+  }
 
   @Patch(':id/approve')
   @RequirePermissions(PERMISSIONS.PURCHASE_APPROVE)

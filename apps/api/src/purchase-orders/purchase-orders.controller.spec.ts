@@ -5,6 +5,15 @@ import { REQUIRED_PERMISSIONS_KEY } from '../auth/authorization/require-permissi
 import { PurchaseOrdersController } from './purchase-orders.controller';
 
 describe('PurchaseOrdersController authorization metadata', () => {
+  it('requires purchase.read and runs PermissionsGuard for order listing', () => {
+    const handler = PurchaseOrdersController.prototype.list;
+
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+      PERMISSIONS.PURCHASE_READ,
+    ]);
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(PermissionsGuard);
+  });
+
   it('requires purchase.create and runs PermissionsGuard for order creation', () => {
     const handler = PurchaseOrdersController.prototype.create;
 

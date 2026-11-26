@@ -381,7 +381,8 @@ Implemented so far:
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
 - Dashboard, inventory, product, warehouse, customer, and supplier management screens
+- Tenant-scoped sales and purchase order list APIs with search, status filters, and pagination
 
 Next planned step:
 
-- Add the purchase order list/read API and then build the order screens against both API contracts.
+- Build the purchasing and sales order list screens on top of the list APIs.

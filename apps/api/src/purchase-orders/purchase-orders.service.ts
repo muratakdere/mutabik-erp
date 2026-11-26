@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { ListPurchaseOrdersQueryDto } from './dto/list-purchase-orders-query.dto';
 import {
   PurchaseOrderItemResponse,
   PurchaseOrderResponse,
 } from './types/purchase-order-response.type';
+import { PurchaseOrderListResponse } from './types/purchase-order-list-response.type';
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -15,6 +17,62 @@ export class PurchaseOrdersService {
     private readonly prisma: PrismaService,
     private readonly auditLogsService: AuditLogsService,
   ) {}
+
+  async listOrders(
+    organizationId: string,
+    query: ListPurchaseOrdersQueryDto,
+  ): Promise<PurchaseOrderListResponse> {
+    const where: Prisma.PurchaseOrderWhereInput = {
+      organizationId,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { orderNumber: { contains: query.search, mode: 'insensitive' } },
+              {
+                supplier: {
+                  is: { name: { contains: query.search, mode: 'insensitive' } },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+    const [orders, total] = await Promise.all([
+      this.prisma.purchaseOrder.findMany({
+        where,
+        include: {
+          supplier: { select: { id: true, code: true, name: true } },
+          warehouse: { select: { id: true, code: true, name: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: query.limit,
+      }),
+      this.prisma.purchaseOrder.count({ where }),
+    ]);
+
+    return {
+      data: orders.map((order) => ({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        supplier: order.supplier,
+        warehouse: order.warehouse,
+        subtotal: order.subtotal.toString(),
+        taxTotal: order.taxTotal.toString(),
+        grandTotal: order.grandTotal.toString(),
+        createdAt: order.createdAt.toISOString(),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+    };
+  }
 
   async createDraftOrder(
     organizationId: string,

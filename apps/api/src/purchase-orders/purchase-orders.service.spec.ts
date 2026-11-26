@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { ListPurchaseOrdersQueryDto } from './dto/list-purchase-orders-query.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
 const dto: CreatePurchaseOrderDto = {
@@ -31,6 +32,61 @@ const product = {
 };
 
 describe('PurchaseOrdersService', () => {
+  it('lists tenant-scoped purchase orders with status/search filters and pagination', async () => {
+    const listedOrder = {
+      id: 'purchase_order_1',
+      orderNumber: 'PO-TEST',
+      status: 'PARTIALLY_RECEIVED',
+      supplier: { id: 'supplier_1', code: 'SUP-001', name: 'Demo Supplier' },
+      warehouse: { id: 'warehouse_1', code: 'WH-01', name: 'Main warehouse' },
+      subtotal: new Prisma.Decimal('120.00'),
+      taxTotal: new Prisma.Decimal('24.00'),
+      grandTotal: new Prisma.Decimal('144.00'),
+      createdAt: new Date('2026-01-02T00:00:00.000Z'),
+    };
+    const prisma = {
+      purchaseOrder: {
+        findMany: jest.fn().mockResolvedValue([listedOrder]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as unknown as PrismaService;
+    const service = new PurchaseOrdersService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+    const query: ListPurchaseOrdersQueryDto = {
+      page: 2,
+      limit: 10,
+      status: 'PARTIALLY_RECEIVED',
+      search: 'demo',
+    };
+
+    const result = await service.listOrders('org_1', query);
+
+    expect(prisma.purchaseOrder.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        organizationId: 'org_1',
+        status: 'PARTIALLY_RECEIVED',
+        OR: [
+          { orderNumber: { contains: 'demo', mode: 'insensitive' } },
+          { supplier: { is: { name: { contains: 'demo', mode: 'insensitive' } } } },
+        ],
+      },
+      skip: 10,
+      take: 10,
+    }));
+    expect(prisma.purchaseOrder.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({ organizationId: 'org_1', status: 'PARTIALLY_RECEIVED' }),
+    });
+    expect(result.data[0]).toMatchObject({
+      id: 'purchase_order_1',
+      supplier: { name: 'Demo Supplier' },
+      warehouse: { name: 'Main warehouse' },
+      grandTotal: '144',
+    });
+    expect(result.meta).toEqual({ page: 2, limit: 10, total: 21, totalPages: 3 });
+  });
+
   it('creates a draft order with product snapshots and calculated totals', async () => {
     const createdOrder = {
       id: 'purchase_order_1',
