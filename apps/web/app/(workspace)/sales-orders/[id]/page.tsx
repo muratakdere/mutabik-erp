@@ -123,6 +123,9 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
   const [isConfirmingShipment, setIsConfirmingShipment] = useState(false);
   const [isShipping, setIsShipping] = useState(false);
   const [shipmentError, setShipmentError] = useState('');
+  const [isConfirmingInvoice, setIsConfirmingInvoice] = useState(false);
+  const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
+  const [invoiceError, setInvoiceError] = useState('');
   const steps = ['Taslak', 'Onay', 'Sevkiyat', 'Fatura'];
   const activeStep = order.status === 'INVOICED' ? 4
     : order.status === 'SHIPPED' ? 3
@@ -174,6 +177,30 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
       setShipmentError(cause instanceof Error ? cause.message : 'Satış siparişi sevk edilemedi.');
     } finally {
       setIsShipping(false);
+    }
+  }
+
+  async function createInvoice() {
+    if (isCreatingInvoice) return;
+    setInvoiceError('');
+    setIsCreatingInvoice(true);
+    try {
+      const response = await fetch(`/api/sales-orders/${encodeURIComponent(order.id)}/invoice`, {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) throw new Error('Bu sipariş için fatura oluşturma iznin yok. sales.approve izni gerekir.');
+        if (response.status === 409) throw new Error('Bu sipariş için zaten fatura oluşturulmuş. Sipariş bilgilerini yenile.');
+        throw new Error(getErrorMessage(body));
+      }
+      setIsConfirmingInvoice(false);
+      onOrderUpdated();
+    } catch (cause) {
+      setInvoiceError(cause instanceof Error ? cause.message : 'Satış faturası oluşturulamadı.');
+    } finally {
+      setIsCreatingInvoice(false);
     }
   }
 
@@ -251,6 +278,27 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
               <div className="mt-4 flex flex-wrap gap-2">
                 <button className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50" disabled={isShipping} onClick={() => void shipOrder()} type="button">{isShipping ? 'Sevk ediliyor...' : 'Evet, siparişi sevk et'}</button>
                 <button className="rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100" disabled={isShipping} onClick={() => setIsConfirmingShipment(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {order.status === 'SHIPPED' && !order.invoice ? (
+        <section aria-label="Sıradaki işlem: fatura" className="mt-4 rounded-2xl border border-violet-200 bg-violet-50 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Sıradaki işlem · Fatura</p>
+          <h2 className="mt-1 font-semibold text-violet-950">Satış faturası kaydı oluştur</h2>
+          <p className="mt-1 text-sm text-violet-900">Bu iç sistem kaydı, siparişte saklanan fiyat ve vergi bilgilerini kullanır. Stok miktarı değişmez; resmi e-Fatura oluşturmaz.</p>
+          {invoiceError ? <p className="mt-3 text-sm text-red-700" role="alert">{invoiceError}</p> : null}
+          {!isConfirmingInvoice ? (
+            <button className="mt-4 rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800" onClick={() => { setInvoiceError(''); setIsConfirmingInvoice(true); }} type="button">Fatura kaydını hazırla</button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-violet-200 bg-white p-4">
+              <p className="text-sm font-semibold text-violet-950">{order.orderNumber} için {money.format(Number(order.grandTotal))} tutarında fatura kaydı oluşturulacak.</p>
+              <p className="mt-1 text-sm text-violet-900">Sipariş faturalandı durumuna geçecek ve ikinci fatura oluşturulamayacak. Devam edilsin mi?</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50" disabled={isCreatingInvoice} onClick={() => void createInvoice()} type="button">{isCreatingInvoice ? 'Fatura kaydı oluşturuluyor...' : 'Evet, fatura kaydını oluştur'}</button>
+                <button className="rounded-lg border border-violet-300 bg-white px-4 py-2 text-sm font-semibold text-violet-950 hover:bg-violet-100" disabled={isCreatingInvoice} onClick={() => setIsConfirmingInvoice(false)} type="button">Vazgeç</button>
               </div>
             </div>
           )}
