@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../providers';
 import { CreateCustomerAction } from './create-customer-action';
+import { EditCustomerAction } from './edit-customer-action';
 
 type Customer = {
   id: string;
@@ -105,6 +106,7 @@ export default function CustomersPage() {
                         <th className="pb-3 pr-4 font-medium">E-posta</th>
                         <th className="pb-3 pr-4 font-medium">Telefon</th>
                         <th className="pb-3 font-medium">Durum</th>
+                        <th className="pb-3 font-medium">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -114,6 +116,10 @@ export default function CustomersPage() {
                           <td className="py-3 pr-4 text-slate-700">{customer.email ?? '—'}</td>
                           <td className="py-3 pr-4 text-slate-700">{customer.phone ?? '—'}</td>
                           <td className="py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${customer.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{customer.status === 'ACTIVE' ? 'Aktif' : 'Pasif'}</span></td>
+                          <td className="py-3"><EditCustomerAction key={`${activeOrganizationId}-${customer.id}`} customer={customer} onUpdated={(name) => {
+                            setNotice({ organizationId: activeOrganizationId!, message: `${name} müşterisi güncellendi.` });
+                            setRefreshKey((value) => value + 1);
+                          }} /></td>
                         </tr>
                       ))}
                     </tbody>

@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -80,5 +80,41 @@ describe('CustomersService', () => {
     await expect(
       service.createCustomer('org_1', customerDto),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('scopes customer updates to the active organization', async () => {
+    const prisma = {
+      customer: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...customer, name: 'Updated Customer' }),
+      },
+    } as unknown as PrismaService;
+    const service = new CustomersService(prisma);
+
+    const result = await service.updateCustomer('org_1', 'customer_1', { name: 'Updated Customer' });
+
+    expect(prisma.customer.updateMany).toHaveBeenCalledWith({
+      where: { id: 'customer_1', organizationId: 'org_1' },
+      data: { name: 'Updated Customer' },
+    });
+    expect(result.name).toBe('Updated Customer');
+  });
+
+  it('does not update a customer owned by a different organization', async () => {
+    const prisma = {
+      customer: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUniqueOrThrow: jest.fn(),
+      },
+    } as unknown as PrismaService;
+    const service = new CustomersService(prisma);
+
+    await expect(service.updateCustomer('org_2', 'customer_1', { name: 'Cross-tenant' }))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.customer.updateMany).toHaveBeenCalledWith({
+      where: { id: 'customer_1', organizationId: 'org_2' },
+      data: { name: 'Cross-tenant' },
+    });
+    expect(prisma.customer.findUniqueOrThrow).not.toHaveBeenCalled();
   });
 });
