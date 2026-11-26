@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../providers';
+import { CreateSupplierAction } from './create-supplier-action';
 
 type Supplier = {
   id: string;
@@ -21,6 +22,8 @@ type PageState =
 export default function SuppliersPage() {
   const { activeOrganizationId } = useAuth();
   const [state, setState] = useState<PageState | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [notice, setNotice] = useState<{ organizationId: string; message: string } | null>(null);
 
   useEffect(() => {
     if (!activeOrganizationId) return;
@@ -55,7 +58,7 @@ export default function SuppliersPage() {
 
     void loadSuppliers();
     return () => controller.abort();
-  }, [activeOrganizationId]);
+  }, [activeOrganizationId, refreshKey]);
 
   const current = state?.organizationId === activeOrganizationId
     ? state
@@ -66,11 +69,19 @@ export default function SuppliersPage() {
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl">
-        <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">Mutabık · İlişkiler</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Tedarikçiler</h1>
-          <p className="mt-1 text-sm text-slate-600">Seçili şirketin tedarikçilerini ve iletişim bilgilerini görüntüle.</p>
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">Mutabık · İlişkiler</p>
+            <h1 className="mt-2 text-2xl font-bold text-slate-900">Tedarikçiler</h1>
+            <p className="mt-1 text-sm text-slate-600">Seçili şirketin tedarikçilerini ve iletişim bilgilerini yönet.</p>
+          </div>
+          {activeOrganizationId ? <CreateSupplierAction key={activeOrganizationId} onCreated={(name) => {
+            setNotice({ organizationId: activeOrganizationId, message: `${name} tedarikçisi oluşturuldu.` });
+            setRefreshKey((value) => value + 1);
+          }} /> : null}
         </header>
+
+        {notice?.organizationId === activeOrganizationId ? <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{notice.message}</p> : null}
 
         {!activeOrganizationId ? (
           <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Tedarikçileri görüntülemek için üst menüden bir şirket seç.</p>
