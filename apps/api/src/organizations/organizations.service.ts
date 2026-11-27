@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MembershipStatus, OrganizationStatus, RoleKey } from '@prisma/client';
+import { MembershipStatus, OrganizationStatus, Prisma, RoleKey } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { OrganizationSummary } from './types/organization-summary.type';
@@ -80,6 +80,7 @@ export class OrganizationsService {
     dto: UpdateMemberRoleDto,
   ): Promise<OrganizationMemberResponse> {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganizationForMembershipChange(tx, organizationId);
       const membership = await tx.membership.findFirst({
         where: { id: membershipId, organizationId },
         include: { user: true },
@@ -149,6 +150,7 @@ export class OrganizationsService {
     dto: UpdateMemberStatusDto,
   ): Promise<OrganizationMemberResponse> {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganizationForMembershipChange(tx, organizationId);
       const membership = await tx.membership.findFirst({
         where: { id: membershipId, organizationId },
         include: { user: true },
@@ -208,6 +210,19 @@ export class OrganizationsService {
 
       return this.toMemberResponse(updatedMembership);
     });
+  }
+
+  private async lockOrganizationForMembershipChange(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+  ): Promise<void> {
+    // Serialize membership role/status changes within this organization.
+    await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "organizations"
+      WHERE "id" = ${organizationId}
+      FOR UPDATE
+    `;
   }
 
   private toMemberResponse(membership: {

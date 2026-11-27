@@ -47,6 +47,7 @@ describe('OrganizationsService', () => {
 
   it('updates another member role within the same organization', async () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'org_1' }]),
       membership: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'membership_2',
@@ -112,10 +113,12 @@ describe('OrganizationsService', () => {
       },
       tx,
     );
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('prevents removing the last active owner', async () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'org_1' }]),
       membership: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'membership_owner',
@@ -153,6 +156,7 @@ describe('OrganizationsService', () => {
 
   it('suspends another member', async () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'org_1' }]),
       membership: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'membership_2',
@@ -216,5 +220,6 @@ describe('OrganizationsService', () => {
       },
       tx,
     );
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 });
