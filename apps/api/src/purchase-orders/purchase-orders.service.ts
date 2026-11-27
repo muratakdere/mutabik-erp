@@ -183,6 +183,10 @@ export class PurchaseOrdersService {
             issuedAt: true,
           },
         },
+        supplierReturns: {
+          orderBy: { createdAt: 'desc' },
+          include: { items: { select: { purchaseOrderItemId: true, quantity: true } } },
+        },
       },
     });
 
@@ -201,6 +205,17 @@ export class PurchaseOrdersService {
             issuedAt: order.supplierInvoice.issuedAt.toISOString(),
           }
         : null,
+      supplierReturns: order.supplierReturns.map((supplierReturn) => ({
+        id: supplierReturn.id,
+        returnNumber: supplierReturn.returnNumber,
+        status: supplierReturn.status,
+        reason: supplierReturn.reason,
+        createdAt: supplierReturn.createdAt.toISOString(),
+        items: supplierReturn.items.map((item) => ({
+          purchaseOrderItemId: item.purchaseOrderItemId,
+          quantity: item.quantity.toString(),
+        })),
+      })),
     };
   }
 

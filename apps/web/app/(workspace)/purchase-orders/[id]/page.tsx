@@ -31,6 +31,14 @@ type PurchaseOrderDetail = {
     grandTotal: string;
     issuedAt: string;
   } | null;
+  supplierReturns: Array<{
+    id: string;
+    returnNumber: string;
+    status: string;
+    reason: string | null;
+    createdAt: string;
+    items: Array<{ purchaseOrderItemId: string; quantity: string }>;
+  }>;
   items: Array<{
     id: string;
     productId: string;
@@ -171,6 +179,12 @@ function OrderDetails({
   const [isConfirmingInvoice, setIsConfirmingInvoice] = useState(false);
   const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
   const [invoiceError, setInvoiceError] = useState('');
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, string>>({});
+  const [returnReason, setReturnReason] = useState('');
+  const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
+  const [isCreatingReturn, setIsCreatingReturn] = useState(false);
+  const [returnError, setReturnError] = useState('');
+  const [isReturnHistoryExpanded, setIsReturnHistoryExpanded] = useState(false);
 
   async function approveOrder() {
     if (isApproving) return;
@@ -229,6 +243,67 @@ function OrderDetails({
     }
   }
 
+  const returnedByPurchaseItem = new Map<string, number>();
+  for (const supplierReturn of order.supplierReturns ?? []) {
+    if (supplierReturn.status !== 'COMPLETED') continue;
+    for (const item of supplierReturn.items) {
+      returnedByPurchaseItem.set(item.purchaseOrderItemId, (returnedByPurchaseItem.get(item.purchaseOrderItemId) ?? 0) + Math.round(Number(item.quantity) * 1000));
+    }
+  }
+  const hasReturnableItems = order.items.some((item) =>
+    Math.round(Number(item.receivedQuantity) * 1000) > (returnedByPurchaseItem.get(item.id) ?? 0),
+  );
+
+  async function createSupplierReturn() {
+    if (isCreatingReturn) return;
+    const items: Array<{ purchaseOrderItemId: string; quantity: number }> = [];
+    let hasInvalidQuantity = false;
+    for (const item of order.items) {
+      const rawQuantity = returnQuantities[item.id] ?? '';
+      if (!rawQuantity.trim()) continue;
+      const quantity = Number(rawQuantity);
+      const remainingMilliUnits = Math.round(Number(item.receivedQuantity) * 1000) - (returnedByPurchaseItem.get(item.id) ?? 0);
+      if (!Number.isFinite(quantity) || quantity <= 0 || Math.round(quantity * 1000) > remainingMilliUnits) {
+        hasInvalidQuantity = true;
+        break;
+      }
+      items.push({ purchaseOrderItemId: item.id, quantity: Math.round(quantity * 1000) / 1000 });
+    }
+    if (hasInvalidQuantity) {
+      setReturnError('Girilen miktarları kontrol edin; iade miktarı teslim alınan kalan miktarı aşmamalı.');
+      return;
+    }
+    if (items.length === 0) {
+      setReturnError('En az bir kalem için iade miktarı girin.');
+      return;
+    }
+
+    setReturnError('');
+    setIsCreatingReturn(true);
+    try {
+      const response = await fetch(`/api/purchase-orders/${encodeURIComponent(order.id)}/supplier-returns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, ...(returnReason.trim() ? { reason: returnReason.trim() } : {}) }),
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) throw new Error('Bu iade için inventory.adjust izni gerekir.');
+        if (response.status === 409) throw new Error('İade miktarı teslim alınan kalan miktarı aşıyor. Sipariş detayını yenileyip tekrar deneyin.');
+        throw new Error(getErrorMessage(body));
+      }
+      setIsConfirmingReturn(false);
+      setReturnQuantities({});
+      setReturnReason('');
+      onOrderUpdated();
+    } catch (error) {
+      setReturnError(error instanceof Error ? error.message : 'Tedarikçi iadesi kaydedilemedi.');
+    } finally {
+      setIsCreatingReturn(false);
+    }
+  }
+
   return (
     <>
       <header className="mt-4 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -280,6 +355,65 @@ function OrderDetails({
         <div className="mt-4">
           <GoodsReceiptForm order={order} onCompleted={onOrderUpdated} />
         </div>
+      ) : null}
+
+      {order.status === 'PARTIALLY_RECEIVED' || order.status === 'RECEIVED' ? (
+        <section aria-label="Tedarikçi iadesi" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Stok sonrası işlem</p>
+          <h2 className="mt-1 font-semibold text-rose-950">Tedarikçiye iade kaydet</h2>
+          <p className="mt-1 text-sm text-rose-900">Yalnızca teslim alınmış miktar iade edilebilir. İade edilen stok bu siparişin deposundan düşer; fatura tutarı değişmez.</p>
+          {returnError ? <p className="mt-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
+          {!hasReturnableItems ? (
+            <p className="mt-4 text-sm text-rose-900">Teslim alınan miktarın tamamı tedarikçiye iade edilmiş.</p>
+          ) : !isConfirmingReturn ? (
+            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">İade başlat</button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-white p-4">
+              <div className="space-y-3">
+                {order.items.map((item) => {
+                  const remaining = Math.max(0, Math.round(Number(item.receivedQuantity) * 1000) - (returnedByPurchaseItem.get(item.id) ?? 0)) / 1000;
+                  if (remaining <= 0) return null;
+                  return <div className="grid gap-2 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
+                    <label className="text-slate-800" htmlFor={`supplier-return-quantity-${item.id}`}>{item.productName} · teslim alınan kalan {quantityFormat.format(remaining)} {item.unit}</label>
+                    <input id={`supplier-return-quantity-${item.id}`} aria-label={`${item.productName} tedarikçi iade miktarı`} className="block h-10 w-full min-w-0 appearance-auto rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900 shadow-sm" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.id] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.id]: event.target.value }))} />
+                  </div>;
+                })}
+              </div>
+              <label className="mt-4 block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
+                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
+              </label>
+              <p className="mt-3 text-xs text-rose-800">Stok hareketi ve denetim kaydı iade kaydıyla aynı işlemde oluşturulur. Bu işlem için inventory.adjust izni gerekir.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" disabled={isCreatingReturn} onClick={() => void createSupplierReturn()} type="button">{isCreatingReturn ? 'İade kaydediliyor...' : 'İadeyi kaydet'}</button>
+                <button className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-950 hover:bg-rose-100" disabled={isCreatingReturn} onClick={() => setIsConfirmingReturn(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+          {order.supplierReturns?.length ? (
+            <div className="mt-4 border-t border-rose-200 pt-3">
+              <button aria-controls="supplier-return-history" aria-expanded={isReturnHistoryExpanded} className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-rose-950 hover:text-rose-700" onClick={() => setIsReturnHistoryExpanded((expanded) => !expanded)} type="button">
+                <span>İade geçmişi · {order.supplierReturns.length} kayıt</span>
+                <span className="text-xs font-medium text-rose-700">{isReturnHistoryExpanded ? 'Gizle' : 'Ayrıntıları göster'}</span>
+              </button>
+              <div id="supplier-return-history">
+                {isReturnHistoryExpanded ? <ul className="mt-3 space-y-2">
+                  {order.supplierReturns.map((supplierReturn) => (
+                    <li className="rounded-lg border border-rose-100 bg-white/70 px-3 py-2 text-sm text-rose-950" key={supplierReturn.id}>
+                      <p className="font-medium">{supplierReturn.returnNumber} · {new Date(supplierReturn.createdAt).toLocaleDateString('tr-TR')}</p>
+                      <ul className="mt-1 space-y-1 text-xs text-rose-800">
+                        {supplierReturn.items.map((returnItem) => {
+                          const orderItem = order.items.find((item) => item.id === returnItem.purchaseOrderItemId);
+                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'}: {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
+                        })}
+                      </ul>
+                      {supplierReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {supplierReturn.reason}</p> : null}
+                    </li>
+                  ))}
+                </ul> : null}
+              </div>
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {order.supplierInvoice ? (

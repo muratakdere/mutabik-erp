@@ -61,6 +61,14 @@ describe('PurchaseOrdersService', () => {
       supplier: { id: 'supplier_1', code: 'SUP-001', name: 'Demo Supplier' },
       warehouse: { id: 'warehouse_1', code: 'WH-01', name: 'Main warehouse' },
       supplierInvoice: null,
+      supplierReturns: [{
+        id: 'supplier_return_1',
+        returnNumber: 'SRET-001',
+        status: 'COMPLETED',
+        reason: 'Damaged',
+        createdAt: new Date('2026-11-25T00:00:00.000Z'),
+        items: [{ purchaseOrderItemId: 'purchase_item_1', quantity: new Prisma.Decimal('2') }],
+      }],
     };
     const prisma = {
       purchaseOrder: { findFirst: jest.fn().mockResolvedValue(detailOrder) },
@@ -88,6 +96,10 @@ describe('PurchaseOrdersService', () => {
             issuedAt: true,
           },
         },
+        supplierReturns: {
+          orderBy: { createdAt: 'desc' },
+          include: { items: { select: { purchaseOrderItemId: true, quantity: true } } },
+        },
       },
     });
     expect(result).toMatchObject({
@@ -96,6 +108,11 @@ describe('PurchaseOrdersService', () => {
       supplier: { name: 'Demo Supplier' },
       warehouse: { name: 'Main warehouse' },
       supplierInvoice: null,
+      supplierReturns: [{
+        returnNumber: 'SRET-001',
+        status: 'COMPLETED',
+        items: [{ purchaseOrderItemId: 'purchase_item_1', quantity: '2' }],
+      }],
       items: [{ quantity: '10', receivedQuantity: '6', productSku: 'SKU-001' }],
     });
   });

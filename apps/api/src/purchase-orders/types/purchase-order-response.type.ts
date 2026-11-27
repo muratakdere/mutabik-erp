@@ -40,4 +40,12 @@ export interface PurchaseOrderDetailResponse extends PurchaseOrderResponse {
     grandTotal: string;
     issuedAt: string;
   } | null;
+  supplierReturns: Array<{
+    id: string;
+    returnNumber: string;
+    status: string;
+    reason: string | null;
+    createdAt: string;
+    items: Array<{ purchaseOrderItemId: string; quantity: string }>;
+  }>;
 }
