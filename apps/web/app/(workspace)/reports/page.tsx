@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
-type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer' | 'purchases-by-supplier';
+type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer' | 'purchases-by-supplier' | 'inventory-valuation';
 type ProductSortBy = 'quantity' | 'revenue';
 type SupplierSortBy = 'quantity' | 'cost';
 type RevenueReport = {
@@ -24,6 +24,24 @@ type PurchasesBySupplierReport = {
   data: Array<{ supplierId: string; code: string; name: string; invoiceCount: number; purchasedQuantity: string; cost: string }>;
   meta: { limit: number; sortBy: SupplierSortBy; from: string | null; to: string | null };
 };
+type InventoryValuationReport = {
+  data: Array<{
+    productId: string;
+    sku: string;
+    productName: string;
+    warehouseId: string;
+    warehouseCode: string;
+    warehouseName: string;
+    onHand: string;
+    reserved: string;
+    available: string;
+    unitCost: string;
+    onHandValue: string;
+    availableValue: string;
+  }>;
+  meta: { page: number; limit: number; total: number; totalPages: number; totalOnHandValue: string; totalAvailableValue: string };
+};
+type WarehouseOption = { id: string; code: string; name: string; isActive: boolean };
 type RevenuePeriodInvoices = {
   data: Array<{
     invoiceId: string;
@@ -130,14 +148,21 @@ export default function ReportsPage() {
   const [reportKind, setReportKind] = useState<ReportKind>('revenue');
   const [sortBy, setSortBy] = useState<ProductSortBy>('quantity');
   const [supplierSortBy, setSupplierSortBy] = useState<SupplierSortBy>('cost');
+  const [warehouseSelection, setWarehouseSelection] = useState<{ organizationId: string | null; warehouseId: string }>({ organizationId: null, warehouseId: '' });
   const [appliedFilters, setAppliedFilters] = useState<AppliedFilters | null>(initialFilters);
   const [appliedReportKind, setAppliedReportKind] = useState<ReportKind>('revenue');
   const [appliedSortBy, setAppliedSortBy] = useState<ProductSortBy>('quantity');
   const [appliedSupplierSortBy, setAppliedSupplierSortBy] = useState<SupplierSortBy>('cost');
+  const [appliedWarehouseSelection, setAppliedWarehouseSelection] = useState<{ organizationId: string | null; warehouseId: string }>({ organizationId: null, warehouseId: '' });
+  const [inventoryPage, setInventoryPage] = useState(1);
   const [report, setReport] = useState<RevenueReport | null>(null);
   const [topProducts, setTopProducts] = useState<TopProductsReport | null>(null);
   const [salesByCustomer, setSalesByCustomer] = useState<SalesByCustomerReport | null>(null);
   const [purchasesBySupplier, setPurchasesBySupplier] = useState<PurchasesBySupplierReport | null>(null);
+  const [inventoryValuation, setInventoryValuation] = useState<InventoryValuationReport | null>(null);
+  const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
+  const [warehouseError, setWarehouseError] = useState('');
+  const [isLoadingWarehouses, setIsLoadingWarehouses] = useState(false);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -147,6 +172,8 @@ export default function ReportsPage() {
   const [isLoadingInvoices, setIsLoadingInvoices] = useState(false);
   const [invoiceError, setInvoiceError] = useState('');
   const [invoiceRetry, setInvoiceRetry] = useState(0);
+  const warehouseId = warehouseSelection.organizationId === activeOrganizationId ? warehouseSelection.warehouseId : '';
+  const appliedWarehouseId = appliedWarehouseSelection.organizationId === activeOrganizationId ? appliedWarehouseSelection.warehouseId : '';
 
   useEffect(() => {
     const requestFilters = appliedFilters;
@@ -157,6 +184,8 @@ export default function ReportsPage() {
     const requestReportKind = appliedReportKind;
     const requestSortBy = appliedSortBy;
     const requestSupplierSortBy = appliedSupplierSortBy;
+    const requestInventoryPage = inventoryPage;
+    const requestWarehouseId = appliedWarehouseId;
     const controller = new AbortController();
 
     async function loadReport() {
@@ -164,13 +193,15 @@ export default function ReportsPage() {
       setTopProducts(null);
       setSalesByCustomer(null);
       setPurchasesBySupplier(null);
+      setInventoryValuation(null);
       setError('');
       setIsLoading(true);
       try {
-        const params = new URLSearchParams({
-          from: toApiDate(requestFrom),
-          to: toApiDate(requestTo, true),
-        });
+        const params = new URLSearchParams();
+        if (requestReportKind !== 'inventory-valuation') {
+          params.set('from', toApiDate(requestFrom));
+          params.set('to', toApiDate(requestTo, true));
+        }
         let endpoint: string;
         if (requestReportKind === 'revenue') {
           params.set('groupBy', requestGroupBy);
@@ -183,10 +214,15 @@ export default function ReportsPage() {
           params.set('sortBy', requestSortBy);
           params.set('limit', '10');
           endpoint = '/api/reports/sales-by-customer';
-        } else {
+        } else if (requestReportKind === 'purchases-by-supplier') {
           params.set('sortBy', requestSupplierSortBy);
           params.set('limit', '10');
           endpoint = '/api/reports/purchases-by-supplier';
+        } else {
+          params.set('page', String(requestInventoryPage));
+          params.set('limit', '20');
+          if (requestWarehouseId) params.set('warehouseId', requestWarehouseId);
+          endpoint = '/api/reports/inventory-valuation';
         }
         const response = await fetch(`${endpoint}?${params}`, {
           cache: 'no-store',
@@ -203,7 +239,8 @@ export default function ReportsPage() {
         if (requestReportKind === 'revenue') setReport(body as RevenueReport);
         else if (requestReportKind === 'top-products') setTopProducts(body as TopProductsReport);
         else if (requestReportKind === 'sales-by-customer') setSalesByCustomer(body as SalesByCustomerReport);
-        else setPurchasesBySupplier(body as PurchasesBySupplierReport);
+        else if (requestReportKind === 'purchases-by-supplier') setPurchasesBySupplier(body as PurchasesBySupplierReport);
+        else setInventoryValuation(body as InventoryValuationReport);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : 'Rapor şu anda yüklenemiyor.');
@@ -215,7 +252,34 @@ export default function ReportsPage() {
 
     void loadReport();
     return () => controller.abort();
-  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy, appliedSupplierSortBy]);
+  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy, appliedSupplierSortBy, appliedWarehouseId, inventoryPage]);
+
+  useEffect(() => {
+    if (!activeOrganizationId || reportKind !== 'inventory-valuation') return;
+    const controller = new AbortController();
+
+    async function loadWarehouses() {
+      setWarehouses([]);
+      setWarehouseError('');
+      setIsLoadingWarehouses(true);
+      try {
+        const response = await fetch('/api/warehouses', { cache: 'no-store', signal: controller.signal });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(getErrorMessage(body));
+        if (!Array.isArray(body)) throw new Error('Depo listesi beklenen biçimde değil.');
+        setWarehouses(body as WarehouseOption[]);
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setWarehouseError(cause instanceof Error ? cause.message : 'Depolar şu anda yüklenemiyor.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingWarehouses(false);
+      }
+    }
+
+    void loadWarehouses();
+    return () => controller.abort();
+  }, [activeOrganizationId, reportKind]);
 
   useEffect(() => {
     if (!activeOrganizationId || !appliedFilters || appliedReportKind !== 'revenue' || !expandedPeriod) return;
@@ -265,11 +329,11 @@ export default function ReportsPage() {
   function submitFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError('');
-    if (!from || !to) {
+    if (reportKind !== 'inventory-valuation' && (!from || !to)) {
       setFormError('Başlangıç ve bitiş tarihlerini seç.');
       return;
     }
-    if (from > to) {
+    if (reportKind !== 'inventory-valuation' && from > to) {
       setFormError('Başlangıç tarihi bitiş tarihinden sonra olamaz.');
       return;
     }
@@ -279,6 +343,8 @@ export default function ReportsPage() {
     setAppliedReportKind(reportKind);
     setAppliedSortBy(sortBy);
     setAppliedSupplierSortBy(supplierSortBy);
+    setAppliedWarehouseSelection({ organizationId: activeOrganizationId, warehouseId });
+    setInventoryPage(1);
   }
 
   const maxRevenue = Math.max(0, ...(report?.data.map((row) => Number(row.revenue)) ?? []));
@@ -299,7 +365,8 @@ export default function ReportsPage() {
               {appliedReportKind === 'revenue'
                 ? 'Dönemsel fatura tutarı'
                 : appliedReportKind === 'top-products' ? 'En çok satılan ürünler'
-                  : appliedReportKind === 'sales-by-customer' ? 'Müşteriye göre satış' : 'Tedarikçiye göre satın alma'}
+                  : appliedReportKind === 'sales-by-customer' ? 'Müşteriye göre satış'
+                    : appliedReportKind === 'purchases-by-supplier' ? 'Tedarikçiye göre satın alma' : 'Tahmini stok değeri'}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               {appliedReportKind === 'revenue'
@@ -308,23 +375,28 @@ export default function ReportsPage() {
                   ? 'Seçilen tarih aralığındaki satış faturalarına göre en çok satılan ürünleri gösterir.'
                   : appliedReportKind === 'sales-by-customer'
                     ? 'Düzenlenmiş satış faturalarına göre müşteri başına fatura adedi, miktar ve tutarı gösterir.'
-                    : 'Düzenlenmiş tedarikçi faturalarına göre tedarikçi başına fatura adedi, alınan miktar ve maliyeti gösterir.'}
+                    : appliedReportKind === 'purchases-by-supplier'
+                      ? 'Düzenlenmiş tedarikçi faturalarına göre tedarikçi başına fatura adedi, alınan miktar ve tutarı gösterir.'
+                      : 'Mevcut stok bakiyesini ürün kartındaki güncel alış fiyatıyla yaklaşık olarak değerler.'}
             </p>
           </div>
 
-          <form className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_190px_190px_auto] lg:items-end" onSubmit={submitFilters}>
-            <label className="text-sm font-medium text-slate-700">Başlangıç tarihi
-              <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
-            </label>
-            <label className="text-sm font-medium text-slate-700">Bitiş tarihi
-              <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setTo(event.target.value)} type="date" value={to} />
-            </label>
+          <form className={`grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 ${reportKind === 'inventory-valuation' ? 'lg:grid-cols-[1fr_220px_auto]' : 'lg:grid-cols-[1fr_1fr_190px_190px_auto]'} lg:items-end`} onSubmit={submitFilters}>
+            {reportKind !== 'inventory-valuation' ? <>
+              <label className="text-sm font-medium text-slate-700">Başlangıç tarihi
+                <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
+              </label>
+              <label className="text-sm font-medium text-slate-700">Bitiş tarihi
+                <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setTo(event.target.value)} type="date" value={to} />
+              </label>
+            </> : null}
             <label className="text-sm font-medium text-slate-700">Rapor türü
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setReportKind(event.target.value as ReportKind)} value={reportKind}>
                 <option value="revenue">Fatura tutarı</option>
                 <option value="top-products">En çok satılan ürünler</option>
                 <option value="sales-by-customer">Müşteriye göre satış</option>
                 <option value="purchases-by-supplier">Tedarikçiye göre satın alma</option>
+                <option value="inventory-valuation">Tahmini stok değeri</option>
               </select>
             </label>
             {reportKind === 'revenue' ? <label className="text-sm font-medium text-slate-700">Gruplama
@@ -337,6 +409,12 @@ export default function ReportsPage() {
                 <option value="cost">Satın alma maliyeti</option>
                 <option value="quantity">Alınan miktar</option>
               </select>
+            </label> : reportKind === 'inventory-valuation' ? <label className="text-sm font-medium text-slate-700">Depo
+              <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" disabled={isLoadingWarehouses} onChange={(event) => setWarehouseSelection({ organizationId: activeOrganizationId, warehouseId: event.target.value })} value={warehouseId}>
+                <option value="">Tüm depolar</option>
+                {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name} ({warehouse.code}){warehouse.isActive ? '' : ' · Pasif'}</option>)}
+              </select>
+              {warehouseError ? <span className="mt-1 block text-xs font-normal text-amber-800">Depo listesi yüklenemedi; rapor tüm depoları gösterecek.</span> : null}
             </label> : <label className="text-sm font-medium text-slate-700">Sıralama
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setSortBy(event.target.value as ProductSortBy)} value={sortBy}>
                 <option value="quantity">Satılan miktar</option>
@@ -575,6 +653,72 @@ export default function ReportsPage() {
                 </div>
               </div>
             )
+          ) : appliedReportKind === 'inventory-valuation' && inventoryValuation ? (
+            <>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <article className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-sm text-slate-600">Tahmini eldeki stok değeri</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{money.format(Number(inventoryValuation.meta.totalOnHandValue))}</p>
+                </article>
+                <article className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-sm text-slate-600">Tahmini kullanılabilir stok değeri</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{money.format(Number(inventoryValuation.meta.totalAvailableValue))}</p>
+                </article>
+              </div>
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Tahmin, ürün kartındaki güncel alış fiyatı × stok miktarı formülüyle hesaplanır. Ağırlıklı ortalama maliyet veya resmî muhasebe değerlemesi değildir.
+              </p>
+              {inventoryValuation.data.length === 0 ? (
+                <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">Henüz stok bakiyesi olan ürün bulunmuyor.</p>
+              ) : (
+                <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-slate-800">{new Intl.NumberFormat('tr-TR').format(inventoryValuation.meta.total)} ürün/depo bakiyesi</p>
+                    <p className="text-xs text-slate-500">Sayfa {inventoryValuation.meta.page} / {inventoryValuation.meta.totalPages}</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[1050px] text-left text-sm">
+                      <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3 font-medium">Ürün</th>
+                          <th className="px-4 py-3 font-medium">Depo</th>
+                          <th className="px-4 py-3 text-right font-medium">Eldeki</th>
+                          <th className="px-4 py-3 text-right font-medium">Rezerve</th>
+                          <th className="px-4 py-3 text-right font-medium">Kullanılabilir</th>
+                          <th className="px-4 py-3 text-right font-medium">Güncel alış fiyatı</th>
+                          <th className="px-4 py-3 text-right font-medium">Eldeki değer</th>
+                          <th className="px-4 py-3 text-right font-medium">Kullanılabilir değer</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {inventoryValuation.data.map((row) => (
+                          <tr key={`${row.productId}-${row.warehouseId}`}>
+                            <th className="px-4 py-3 font-medium text-slate-900" scope="row">
+                              <span className="block">{row.productName}</span>
+                              <span className="mt-0.5 block text-xs font-normal text-slate-500">{row.sku}</span>
+                            </th>
+                            <td className="whitespace-nowrap px-4 py-3 text-slate-700">{row.warehouseName}<span className="ml-1 text-xs text-slate-500">({row.warehouseCode})</span></td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.onHand))}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.reserved))}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.available))}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{money.format(Number(row.unitCost))}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-900">{money.format(Number(row.onHandValue))}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(row.availableValue))}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {inventoryValuation.meta.totalPages > 1 ? <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm">
+                    <p className="text-slate-600">Sayfa {inventoryValuation.meta.page} / {inventoryValuation.meta.totalPages}</p>
+                    <div className="flex gap-2">
+                      <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={inventoryPage <= 1 || isLoading} onClick={() => setInventoryPage((page) => page - 1)} type="button">Önceki</button>
+                      <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={inventoryPage >= inventoryValuation.meta.totalPages || isLoading} onClick={() => setInventoryPage((page) => page + 1)} type="button">Sonraki</button>
+                    </div>
+                  </div> : null}
+                </div>
+              )}
+            </>
           ) : null}
         </section>
       </div>

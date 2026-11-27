@@ -353,6 +353,16 @@ X-Organization-Id: <organization-id>
 
 It reports issued supplier invoice count, quantity on invoice items, and the supplier invoices' grand total per supplier. `sortBy` accepts `quantity` or `cost` (`cost` sorts by invoice grand total); `limit` is between 1 and 100. This is supplier invoice spend, not inventory valuation or cost of goods sold.
 
+Inventory valuation report endpoint:
+
+```text
+GET http://localhost:3000/api/reports/inventory-valuation?page=1&limit=20&warehouseId=<warehouse-id>
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+The report returns on-hand and available quantities and values for each product/warehouse balance. The current estimate uses the product's current `purchasePrice`; it is not weighted-average or official accounting valuation. `warehouseId` is optional; `page` defaults to 1 and `limit` to 20 (maximum 100).
+
 Period report endpoint:
 
 ```text
