@@ -331,7 +331,7 @@ Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
-This report groups issued internal sales invoice totals by day or month in the `Europe/Istanbul` business timezone. The date range is inclusive and must start at or before its end. It does not subtract customer returns or represent official accounting revenue.
+This report groups issued internal sales invoice totals by day or month in the `Europe/Istanbul` business timezone. Each period includes its invoice count, and `summary` includes the total amount and invoice count for the selected range. The date range is inclusive and must start at or before its end. It does not subtract customer returns or represent official accounting revenue.
 Inventory read endpoints:
 
 ```text

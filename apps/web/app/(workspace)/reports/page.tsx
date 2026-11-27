@@ -5,7 +5,8 @@ import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
 type RevenueReport = {
-  data: Array<{ period: string; revenue: string }>;
+  data: Array<{ period: string; revenue: string; invoiceCount: number }>;
+  summary: { totalRevenue: string; invoiceCount: number };
   meta: { from: string; to: string; groupBy: GroupBy };
 };
 type AppliedFilters = { from: string; to: string; groupBy: GroupBy };
@@ -165,6 +166,7 @@ export default function ReportsPage() {
   }
 
   const maxRevenue = Math.max(0, ...(report?.data.map((row) => Number(row.revenue)) ?? []));
+  const hasMultiplePeriods = (report?.data.length ?? 0) > 1;
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
@@ -207,33 +209,53 @@ export default function ReportsPage() {
               <p>{error}</p>
               <button className="mt-2 font-semibold underline" onClick={() => setAppliedFilters((current) => current ? { ...current } : null)} type="button">Tekrar dene</button>
             </div>
-          ) : report && report.data.length === 0 ? (
-            <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">Seçilen dönemde düzenlenmiş satış faturası bulunmuyor.</p>
           ) : report ? (
-            <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-sm font-semibold text-slate-800">{report.data.length} dönem</p>
-                <p className="text-xs text-slate-500">Tutarlar TRY cinsindendir.</p>
+            <>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <article className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-sm text-slate-600">Dönem toplamı</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{money.format(Number(report.summary.totalRevenue))}</p>
+                </article>
+                <article className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="text-sm text-slate-600">Fatura adedi</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{new Intl.NumberFormat('tr-TR').format(report.summary.invoiceCount)}</p>
+                </article>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
-                    <tr><th className="px-4 py-3 font-medium">Dönem</th><th className="w-1/2 px-4 py-3 font-medium">Dağılım</th><th className="px-4 py-3 text-right font-medium">Fatura tutarı</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {report.data.map((row) => {
-                      const amount = Number(row.revenue);
-                      const width = maxRevenue > 0 ? Math.max(3, (amount / maxRevenue) * 100) : 0;
-                      return <tr key={row.period}>
-                        <th className="whitespace-nowrap px-4 py-3 font-medium text-slate-800" scope="row">{formatPeriod(row.period, report.meta.groupBy)}</th>
-                        <td className="px-4 py-3"><div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${width}%` }} /></div></td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(amount)}</td>
-                      </tr>;
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+              {report.data.length === 0 ? (
+                <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">Seçilen dönemde düzenlenmiş satış faturası bulunmuyor.</p>
+              ) : (
+                <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-slate-800">{report.data.length} dönem</p>
+                    <p className="text-xs text-slate-500">Tutarlar TRY cinsindendir.</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[620px] text-left text-sm">
+                      <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3 font-medium">Dönem</th>
+                          {hasMultiplePeriods ? <th className="w-1/3 px-4 py-3 font-medium">Dağılım</th> : null}
+                          <th className="px-4 py-3 text-right font-medium">Fatura adedi</th>
+                          <th className="px-4 py-3 text-right font-medium">Fatura tutarı</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {report.data.map((row) => {
+                          const amount = Number(row.revenue);
+                          const width = maxRevenue > 0 ? Math.max(3, (amount / maxRevenue) * 100) : 0;
+                          return <tr key={row.period}>
+                            <th className="whitespace-nowrap px-4 py-3 font-medium text-slate-800" scope="row">{formatPeriod(row.period, report.meta.groupBy)}</th>
+                            {hasMultiplePeriods ? <td className="px-4 py-3"><div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${width}%` }} /></div></td> : null}
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR').format(row.invoiceCount)}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(amount)}</td>
+                          </tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
           ) : null}
         </section>
       </div>

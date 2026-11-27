@@ -56,6 +56,9 @@ describe('ReportsService', () => {
         {
           period: new Date('2026-01-01T00:00:00.000Z'),
           revenue: new Prisma.Decimal('1500.00'),
+          invoiceCount: 2,
+          totalRevenue: new Prisma.Decimal('1500.00'),
+          totalInvoiceCount: 2,
         },
       ]);
     const prisma = { $queryRaw: queryRaw } as unknown as PrismaService;
@@ -71,8 +74,10 @@ describe('ReportsService', () => {
         {
           period: '2026-01-01T00:00:00.000Z',
           revenue: '1500',
+          invoiceCount: 2,
         },
       ],
+      summary: { totalRevenue: '1500', invoiceCount: 2 },
       meta: {
         from: '2026-01-01T00:00:00.000Z',
         to: '2026-01-31T23:59:59.999Z',
@@ -83,6 +88,27 @@ describe('ReportsService', () => {
     const sql = queryRaw.mock.calls[0][0] as Prisma.Sql;
     expect(sql.sql).toContain("AT TIME ZONE 'Europe/Istanbul'");
     expect(sql.sql).toContain("AT TIME ZONE 'UTC'");
+  });
+
+  it('returns zero totals and no periods when there are no issued invoices', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([{
+      period: null,
+      revenue: null,
+      invoiceCount: null,
+      totalRevenue: new Prisma.Decimal('0'),
+      totalInvoiceCount: 0,
+    }]);
+    const service = new ReportsService({ $queryRaw: queryRaw } as unknown as PrismaService);
+    const query = Object.assign(new RevenueByPeriodQueryDto(), {
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-01-31T23:59:59.999Z',
+      groupBy: 'month' as const,
+    });
+
+    await expect(service.revenueByPeriod('org_1', query)).resolves.toMatchObject({
+      data: [],
+      summary: { totalRevenue: '0', invoiceCount: 0 },
+    });
   });
 
   it('rejects a reversed report period before querying the database', async () => {

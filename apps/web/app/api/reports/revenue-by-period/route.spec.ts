@@ -37,7 +37,8 @@ describe('BFF revenue-by-period report', () => {
 
   it('forwards the allowed date and grouping parameters with server-side session context', async () => {
     const report = {
-      data: [{ period: '2026-01-01T00:00:00.000Z', revenue: '1500' }],
+      data: [{ period: '2026-01-01T00:00:00.000Z', revenue: '1500', invoiceCount: 2 }],
+      summary: { totalRevenue: '1500', invoiceCount: 2 },
       meta: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-31T23:59:59.999Z', groupBy: 'day' },
     };
     const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(

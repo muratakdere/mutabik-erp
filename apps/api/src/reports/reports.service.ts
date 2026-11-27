@@ -140,26 +140,62 @@ export class ReportsService {
         : Prisma.sql`'day'`;
 
     const rows = await this.prisma.$queryRaw<
-      Array<{ period: Date; revenue: Prisma.Decimal }>
+      Array<{
+        period: Date | null;
+        revenue: Prisma.Decimal | null;
+        invoiceCount: number | null;
+        totalRevenue: Prisma.Decimal;
+        totalInvoiceCount: number;
+      }>
     >(Prisma.sql`
+      WITH filtered_invoices AS (
+        SELECT
+          DATE_TRUNC(${groupBy}, i."issuedAt" AT TIME ZONE 'Europe/Istanbul')
+            AT TIME ZONE 'UTC' AS "period",
+          i."grandTotal"
+        FROM "invoices" i
+        WHERE i."organizationId" = ${organizationId}
+          AND i."status" = 'ISSUED'
+          AND i."issuedAt" >= ${new Date(query.from)}
+          AND i."issuedAt" <= ${new Date(query.to)}
+      ),
+      period_totals AS (
+        SELECT
+          "period",
+          SUM("grandTotal") AS "revenue",
+          COUNT(*)::int AS "invoiceCount"
+        FROM filtered_invoices
+        GROUP BY "period"
+      ),
+      report_summary AS (
+        SELECT
+          COALESCE(SUM("grandTotal"), 0::numeric) AS "totalRevenue",
+          COUNT(*)::int AS "totalInvoiceCount"
+        FROM filtered_invoices
+      )
       SELECT
-        DATE_TRUNC(${groupBy}, i."issuedAt" AT TIME ZONE 'Europe/Istanbul')
-          AT TIME ZONE 'UTC' AS "period",
-        SUM(i."grandTotal") AS "revenue"
-      FROM "invoices" i
-      WHERE i."organizationId" = ${organizationId}
-        AND i."status" = 'ISSUED'
-        AND i."issuedAt" >= ${new Date(query.from)}
-        AND i."issuedAt" <= ${new Date(query.to)}
-      GROUP BY DATE_TRUNC(${groupBy}, i."issuedAt" AT TIME ZONE 'Europe/Istanbul')
-      ORDER BY "period" ASC
+        period_totals."period",
+        period_totals."revenue",
+        period_totals."invoiceCount",
+        report_summary."totalRevenue",
+        report_summary."totalInvoiceCount"
+      FROM report_summary
+      LEFT JOIN period_totals ON TRUE
+      ORDER BY period_totals."period" ASC
     `);
 
     return {
-      data: rows.map((row) => ({
-        period: row.period.toISOString(),
-        revenue: row.revenue.toString(),
-      })),
+      data: rows.flatMap((row) => row.period && row.revenue !== null
+        ? [{
+            period: row.period.toISOString(),
+            revenue: row.revenue.toString(),
+            invoiceCount: row.invoiceCount ?? 0,
+          }]
+        : []),
+      summary: {
+        totalRevenue: rows[0]?.totalRevenue.toString() ?? '0',
+        invoiceCount: rows[0]?.totalInvoiceCount ?? 0,
+      },
       meta: {
         from: query.from,
         to: query.to,
