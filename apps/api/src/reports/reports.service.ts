@@ -143,14 +143,15 @@ export class ReportsService {
       Array<{ period: Date; revenue: Prisma.Decimal }>
     >(Prisma.sql`
       SELECT
-        DATE_TRUNC(${groupBy}, i."issuedAt") AS "period",
+        DATE_TRUNC(${groupBy}, i."issuedAt" AT TIME ZONE 'Europe/Istanbul')
+          AT TIME ZONE 'UTC' AS "period",
         SUM(i."grandTotal") AS "revenue"
       FROM "invoices" i
       WHERE i."organizationId" = ${organizationId}
         AND i."status" = 'ISSUED'
         AND i."issuedAt" >= ${new Date(query.from)}
         AND i."issuedAt" <= ${new Date(query.to)}
-      GROUP BY DATE_TRUNC(${groupBy}, i."issuedAt")
+      GROUP BY DATE_TRUNC(${groupBy}, i."issuedAt" AT TIME ZONE 'Europe/Istanbul')
       ORDER BY "period" ASC
     `);
 

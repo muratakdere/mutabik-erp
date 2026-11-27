@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../providers';
 
 const navigationItems = [
+  { href: '/reports', label: 'Raporlar', icon: 'reports' },
   { href: '/dashboard', label: 'Genel bakış', icon: 'dashboard' },
   { href: '/products', label: 'Ürünler', icon: 'products' },
   { href: '/customers', label: 'Müşteriler', icon: 'customers' },
@@ -81,6 +82,11 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
                 <>
                   <path d="M4 5h16v14H4zM8 9h8M8 13h5M8 17h3" />
                   <path d="m15 15 2 2 4-5" />
+                </>
+              ) : item.icon === 'reports' ? (
+                <>
+                  <path d="M4 19h16" />
+                  <path d="M7 16v-5M12 16V5M17 16V8" />
                 </>
               ) : (
                 <>

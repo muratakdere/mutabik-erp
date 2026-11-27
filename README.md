@@ -331,7 +331,7 @@ Authorization: Bearer <access-token>
 X-Organization-Id: <organization-id>
 ```
 
-This report groups issued internal sales invoice totals by day or month. The date range is inclusive and must start at or before its end. It does not subtract customer returns or represent official accounting revenue.
+This report groups issued internal sales invoice totals by day or month in the `Europe/Istanbul` business timezone. The date range is inclusive and must start at or before its end. It does not subtract customer returns or represent official accounting revenue.
 Inventory read endpoints:
 
 ```text
@@ -392,9 +392,9 @@ Implemented so far:
 - Partial supplier returns with cumulative received-quantity validation and transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
 - Revenue-by-period report BFF route with tenant context forwarding and query allow-listing
-- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, sales order draft creation/details, confirmation, shipment, invoice recording and customer returns, purchase order draft creation/details, purchase approval, partial goods receipt, supplier invoice recording and supplier returns
+- Dashboard, reports, inventory, product, warehouse, customer, supplier, sales/purchase order lists, sales order draft creation/details, confirmation, shipment, invoice recording and customer returns, purchase order draft creation/details, purchase approval, partial goods receipt, supplier invoice recording and supplier returns
 - Tenant-scoped sales and purchase order lists/details and pagination/filtering APIs
 
 Next planned step:
 
-- Add the Reports navigation item and period invoice-total report page using the revenue-by-period API.
+- Add remaining report types using the existing reports API and improve report filtering as needed.

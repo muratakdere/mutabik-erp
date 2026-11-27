@@ -52,14 +52,13 @@ describe('ReportsService', () => {
   });
 
   it('groups issued invoice revenue by period within the tenant', async () => {
-    const prisma = {
-      $queryRaw: jest.fn().mockResolvedValue([
+    const queryRaw = jest.fn().mockResolvedValue([
         {
           period: new Date('2026-01-01T00:00:00.000Z'),
           revenue: new Prisma.Decimal('1500.00'),
         },
-      ]),
-    } as unknown as PrismaService;
+      ]);
+    const prisma = { $queryRaw: queryRaw } as unknown as PrismaService;
     const service = new ReportsService(prisma);
     const query = Object.assign(new RevenueByPeriodQueryDto(), {
       from: '2026-01-01T00:00:00.000Z',
@@ -81,6 +80,9 @@ describe('ReportsService', () => {
       },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const sql = queryRaw.mock.calls[0][0] as Prisma.Sql;
+    expect(sql.sql).toContain("AT TIME ZONE 'Europe/Istanbul'");
+    expect(sql.sql).toContain("AT TIME ZONE 'UTC'");
   });
 
   it('rejects a reversed report period before querying the database', async () => {
