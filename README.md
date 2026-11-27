@@ -322,6 +322,16 @@ X-Organization-Id: <organization-id>
 ```
 
 Use `operation: RESERVE` to reserve available stock or `operation: RELEASE` to release an existing reservation without changing on-hand stock.
+
+Period report endpoint:
+
+```text
+GET http://localhost:3000/api/reports/revenue-by-period?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z&groupBy=day
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+This report groups issued internal sales invoice totals by day or month. The date range is inclusive and must start at or before its end. It does not subtract customer returns or represent official accounting revenue.
 Inventory read endpoints:
 
 ```text

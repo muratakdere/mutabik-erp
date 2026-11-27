@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
@@ -128,6 +128,12 @@ export class ReportsService {
     organizationId: string,
     query: RevenueByPeriodQueryDto,
   ): Promise<RevenueByPeriodResponse> {
+    const from = new Date(query.from);
+    const to = new Date(query.to);
+    if (from.getTime() > to.getTime()) {
+      throw new BadRequestException('The report start date must be before or equal to the end date.');
+    }
+
     const groupBy =
       query.groupBy === 'month'
         ? Prisma.sql`'month'`

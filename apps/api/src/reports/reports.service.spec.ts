@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
@@ -80,6 +81,19 @@ describe('ReportsService', () => {
       },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a reversed report period before querying the database', async () => {
+    const queryRaw = jest.fn();
+    const service = new ReportsService({ $queryRaw: queryRaw } as unknown as PrismaService);
+    const query = Object.assign(new RevenueByPeriodQueryDto(), {
+      from: '2026-02-01T00:00:00.000Z',
+      to: '2026-01-01T00:00:00.000Z',
+      groupBy: 'day' as const,
+    });
+
+    await expect(service.revenueByPeriod('org_1', query)).rejects.toBeInstanceOf(BadRequestException);
+    expect(queryRaw).not.toHaveBeenCalled();
   });
 
   it('aggregates issued sales by customer without duplicating invoice revenue', async () => {
