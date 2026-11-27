@@ -391,9 +391,10 @@ Implemented so far:
 - Partial customer returns with transaction-safe stock movements
 - Partial supplier returns with cumulative received-quantity validation and transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
+- Revenue-by-period report BFF route with tenant context forwarding and query allow-listing
 - Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, sales order draft creation/details, confirmation, shipment, invoice recording and customer returns, purchase order draft creation/details, purchase approval, partial goods receipt, supplier invoice recording and supplier returns
 - Tenant-scoped sales and purchase order lists/details and pagination/filtering APIs
 
 Next planned step:
 
-- Exercise supplier return workflow end-to-end, then continue with remaining sales and reporting UX.
+- Add the Reports navigation item and period invoice-total report page using the revenue-by-period API.
