@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
-type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer' | 'purchases-by-supplier' | 'inventory-valuation';
+type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer' | 'purchases-by-supplier' | 'inventory-valuation' | 'low-stock';
 type ProductSortBy = 'quantity' | 'revenue';
 type SupplierSortBy = 'quantity' | 'cost';
 type RevenueReport = {
@@ -40,6 +40,22 @@ type InventoryValuationReport = {
     availableValue: string;
   }>;
   meta: { page: number; limit: number; total: number; totalPages: number; totalOnHandValue: string; totalAvailableValue: string };
+};
+type LowStockReport = {
+  data: Array<{
+    productId: string;
+    sku: string;
+    productName: string;
+    warehouseId: string;
+    warehouseCode: string;
+    warehouseName: string;
+    onHand: string;
+    reserved: string;
+    available: string;
+    reorderPoint: string;
+    shortage: string;
+  }>;
+  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 type WarehouseOption = { id: string; code: string; name: string; isActive: boolean };
 type RevenuePeriodInvoices = {
@@ -155,11 +171,13 @@ export default function ReportsPage() {
   const [appliedSupplierSortBy, setAppliedSupplierSortBy] = useState<SupplierSortBy>('cost');
   const [appliedWarehouseSelection, setAppliedWarehouseSelection] = useState<{ organizationId: string | null; warehouseId: string }>({ organizationId: null, warehouseId: '' });
   const [inventoryPage, setInventoryPage] = useState(1);
+  const [lowStockPage, setLowStockPage] = useState(1);
   const [report, setReport] = useState<RevenueReport | null>(null);
   const [topProducts, setTopProducts] = useState<TopProductsReport | null>(null);
   const [salesByCustomer, setSalesByCustomer] = useState<SalesByCustomerReport | null>(null);
   const [purchasesBySupplier, setPurchasesBySupplier] = useState<PurchasesBySupplierReport | null>(null);
   const [inventoryValuation, setInventoryValuation] = useState<InventoryValuationReport | null>(null);
+  const [lowStock, setLowStock] = useState<LowStockReport | null>(null);
   const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
   const [warehouseError, setWarehouseError] = useState('');
   const [isLoadingWarehouses, setIsLoadingWarehouses] = useState(false);
@@ -185,6 +203,7 @@ export default function ReportsPage() {
     const requestSortBy = appliedSortBy;
     const requestSupplierSortBy = appliedSupplierSortBy;
     const requestInventoryPage = inventoryPage;
+    const requestLowStockPage = lowStockPage;
     const requestWarehouseId = appliedWarehouseId;
     const controller = new AbortController();
 
@@ -194,11 +213,12 @@ export default function ReportsPage() {
       setSalesByCustomer(null);
       setPurchasesBySupplier(null);
       setInventoryValuation(null);
+      setLowStock(null);
       setError('');
       setIsLoading(true);
       try {
         const params = new URLSearchParams();
-        if (requestReportKind !== 'inventory-valuation') {
+        if (requestReportKind !== 'inventory-valuation' && requestReportKind !== 'low-stock') {
           params.set('from', toApiDate(requestFrom));
           params.set('to', toApiDate(requestTo, true));
         }
@@ -218,11 +238,16 @@ export default function ReportsPage() {
           params.set('sortBy', requestSupplierSortBy);
           params.set('limit', '10');
           endpoint = '/api/reports/purchases-by-supplier';
-        } else {
+        } else if (requestReportKind === 'inventory-valuation') {
           params.set('page', String(requestInventoryPage));
           params.set('limit', '20');
           if (requestWarehouseId) params.set('warehouseId', requestWarehouseId);
           endpoint = '/api/reports/inventory-valuation';
+        } else {
+          params.set('page', String(requestLowStockPage));
+          params.set('limit', '20');
+          if (requestWarehouseId) params.set('warehouseId', requestWarehouseId);
+          endpoint = '/api/reports/low-stock';
         }
         const response = await fetch(`${endpoint}?${params}`, {
           cache: 'no-store',
@@ -240,7 +265,8 @@ export default function ReportsPage() {
         else if (requestReportKind === 'top-products') setTopProducts(body as TopProductsReport);
         else if (requestReportKind === 'sales-by-customer') setSalesByCustomer(body as SalesByCustomerReport);
         else if (requestReportKind === 'purchases-by-supplier') setPurchasesBySupplier(body as PurchasesBySupplierReport);
-        else setInventoryValuation(body as InventoryValuationReport);
+        else if (requestReportKind === 'inventory-valuation') setInventoryValuation(body as InventoryValuationReport);
+        else setLowStock(body as LowStockReport);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : 'Rapor şu anda yüklenemiyor.');
@@ -252,10 +278,10 @@ export default function ReportsPage() {
 
     void loadReport();
     return () => controller.abort();
-  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy, appliedSupplierSortBy, appliedWarehouseId, inventoryPage]);
+  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy, appliedSupplierSortBy, appliedWarehouseId, inventoryPage, lowStockPage]);
 
   useEffect(() => {
-    if (!activeOrganizationId || reportKind !== 'inventory-valuation') return;
+    if (!activeOrganizationId || (reportKind !== 'inventory-valuation' && reportKind !== 'low-stock')) return;
     const controller = new AbortController();
 
     async function loadWarehouses() {
@@ -329,11 +355,12 @@ export default function ReportsPage() {
   function submitFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError('');
-    if (reportKind !== 'inventory-valuation' && (!from || !to)) {
+    const isCurrentInventoryReport = reportKind === 'inventory-valuation' || reportKind === 'low-stock';
+    if (!isCurrentInventoryReport && (!from || !to)) {
       setFormError('Başlangıç ve bitiş tarihlerini seç.');
       return;
     }
-    if (reportKind !== 'inventory-valuation' && from > to) {
+    if (!isCurrentInventoryReport && from > to) {
       setFormError('Başlangıç tarihi bitiş tarihinden sonra olamaz.');
       return;
     }
@@ -345,6 +372,7 @@ export default function ReportsPage() {
     setAppliedSupplierSortBy(supplierSortBy);
     setAppliedWarehouseSelection({ organizationId: activeOrganizationId, warehouseId });
     setInventoryPage(1);
+    setLowStockPage(1);
   }
 
   const maxRevenue = Math.max(0, ...(report?.data.map((row) => Number(row.revenue)) ?? []));
@@ -366,7 +394,8 @@ export default function ReportsPage() {
                 ? 'Dönemsel fatura tutarı'
                 : appliedReportKind === 'top-products' ? 'En çok satılan ürünler'
                   : appliedReportKind === 'sales-by-customer' ? 'Müşteriye göre satış'
-                    : appliedReportKind === 'purchases-by-supplier' ? 'Tedarikçiye göre satın alma' : 'Tahmini stok değeri'}
+                    : appliedReportKind === 'purchases-by-supplier' ? 'Tedarikçiye göre satın alma'
+                      : appliedReportKind === 'inventory-valuation' ? 'Tahmini stok değeri' : 'Düşük stok'}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               {appliedReportKind === 'revenue'
@@ -377,12 +406,14 @@ export default function ReportsPage() {
                     ? 'Düzenlenmiş satış faturalarına göre müşteri başına fatura adedi, miktar ve tutarı gösterir.'
                     : appliedReportKind === 'purchases-by-supplier'
                       ? 'Düzenlenmiş tedarikçi faturalarına göre tedarikçi başına fatura adedi, alınan miktar ve tutarı gösterir.'
-                      : 'Mevcut stok bakiyesini ürün kartındaki güncel alış fiyatıyla yaklaşık olarak değerler.'}
+                      : appliedReportKind === 'inventory-valuation'
+                        ? 'Mevcut stok bakiyesini ürün kartındaki güncel alış fiyatıyla yaklaşık olarak değerler.'
+                        : 'Kullanılabilir miktarı yeniden sipariş eşiğinin altında kalan ürünleri listeler.'}
             </p>
           </div>
 
-          <form className={`grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 ${reportKind === 'inventory-valuation' ? 'lg:grid-cols-[1fr_220px_auto]' : 'lg:grid-cols-[1fr_1fr_190px_190px_auto]'} lg:items-end`} onSubmit={submitFilters}>
-            {reportKind !== 'inventory-valuation' ? <>
+          <form className={`grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 ${reportKind === 'inventory-valuation' || reportKind === 'low-stock' ? 'lg:grid-cols-[1fr_220px_auto]' : 'lg:grid-cols-[1fr_1fr_190px_190px_auto]'} lg:items-end`} onSubmit={submitFilters}>
+            {reportKind !== 'inventory-valuation' && reportKind !== 'low-stock' ? <>
               <label className="text-sm font-medium text-slate-700">Başlangıç tarihi
                 <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
               </label>
@@ -397,6 +428,7 @@ export default function ReportsPage() {
                 <option value="sales-by-customer">Müşteriye göre satış</option>
                 <option value="purchases-by-supplier">Tedarikçiye göre satın alma</option>
                 <option value="inventory-valuation">Tahmini stok değeri</option>
+                <option value="low-stock">Düşük stok</option>
               </select>
             </label>
             {reportKind === 'revenue' ? <label className="text-sm font-medium text-slate-700">Gruplama
@@ -409,7 +441,7 @@ export default function ReportsPage() {
                 <option value="cost">Satın alma maliyeti</option>
                 <option value="quantity">Alınan miktar</option>
               </select>
-            </label> : reportKind === 'inventory-valuation' ? <label className="text-sm font-medium text-slate-700">Depo
+            </label> : reportKind === 'inventory-valuation' || reportKind === 'low-stock' ? <label className="text-sm font-medium text-slate-700">Depo
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" disabled={isLoadingWarehouses} onChange={(event) => setWarehouseSelection({ organizationId: activeOrganizationId, warehouseId: event.target.value })} value={warehouseId}>
                 <option value="">Tüm depolar</option>
                 {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name} ({warehouse.code}){warehouse.isActive ? '' : ' · Pasif'}</option>)}
@@ -719,6 +751,58 @@ export default function ReportsPage() {
                 </div>
               )}
             </>
+          ) : appliedReportKind === 'low-stock' && lowStock ? (
+            lowStock.data.length === 0 ? (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-6">
+                <p className="font-semibold text-emerald-900">Şu anda düşük stok uyarısı yok.</p>
+                <p className="mt-1 text-sm text-emerald-800">Seçilen depodaki ürünlerin kullanılabilir miktarı yeniden sipariş eşiklerinin üzerinde.</p>
+              </div>
+            ) : (
+              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-800">{new Intl.NumberFormat('tr-TR').format(lowStock.meta.total)} düşük stok satırı</p>
+                  <p className="text-xs text-slate-500">Miktarlar ürün birimindedir.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[850px] text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Ürün</th>
+                        <th className="px-4 py-3 font-medium">Depo</th>
+                        <th className="px-4 py-3 text-right font-medium">Eldeki</th>
+                        <th className="px-4 py-3 text-right font-medium">Rezerve</th>
+                        <th className="px-4 py-3 text-right font-medium">Kullanılabilir</th>
+                        <th className="px-4 py-3 text-right font-medium">Yeniden sipariş eşiği</th>
+                        <th className="px-4 py-3 text-right font-medium">Eşik altındaki miktar</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {lowStock.data.map((row) => (
+                        <tr key={`${row.productId}-${row.warehouseId}`}>
+                          <th className="px-4 py-3 font-medium text-slate-900" scope="row">
+                            <span className="block">{row.productName}</span>
+                            <span className="mt-0.5 block text-xs font-normal text-slate-500">{row.sku}</span>
+                          </th>
+                          <td className="whitespace-nowrap px-4 py-3 text-slate-700">{row.warehouseName}<span className="ml-1 text-xs text-slate-500">({row.warehouseCode})</span></td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.onHand))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.reserved))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-amber-800">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.available))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.reorderPoint))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-red-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(row.shortage))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {lowStock.meta.totalPages > 1 ? <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm">
+                  <p className="text-slate-600">Sayfa {lowStock.meta.page} / {lowStock.meta.totalPages}</p>
+                  <div className="flex gap-2">
+                    <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={lowStockPage <= 1 || isLoading} onClick={() => setLowStockPage((page) => page - 1)} type="button">Önceki</button>
+                    <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={lowStockPage >= lowStock.meta.totalPages || isLoading} onClick={() => setLowStockPage((page) => page + 1)} type="button">Sonraki</button>
+                  </div>
+                </div> : null}
+              </div>
+            )
           ) : null}
         </section>
       </div>

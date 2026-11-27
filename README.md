@@ -363,6 +363,16 @@ X-Organization-Id: <organization-id>
 
 The report returns on-hand and available quantities and values for each product/warehouse balance. The current estimate uses the product's current `purchasePrice`; it is not weighted-average or official accounting valuation. `warehouseId` is optional; `page` defaults to 1 and `limit` to 20 (maximum 100).
 
+Low-stock report endpoint:
+
+```text
+GET http://localhost:3000/api/reports/low-stock?page=1&limit=20&warehouseId=<warehouse-id>
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+This current-state report lists balances where `available` (`onHand - reserved`) is below the product's `reorderPoint`. Products with a zero reorder point are not included. `warehouseId` is optional; pagination defaults to 20 rows per page.
+
 Period report endpoint:
 
 ```text
