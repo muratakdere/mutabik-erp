@@ -140,6 +140,7 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
   const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
   const [isCreatingReturn, setIsCreatingReturn] = useState(false);
   const [returnError, setReturnError] = useState('');
+  const [isReturnHistoryExpanded, setIsReturnHistoryExpanded] = useState(false);
   const steps = ['Taslak', 'Onay', 'Sevkiyat', 'Fatura'];
   const activeStep = order.status === 'INVOICED' ? 4
     : order.status === 'SHIPPED' ? 3
@@ -405,7 +406,36 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
               </div>
             </div>
           )}
-          {order.customerReturns?.length ? <ul className="mt-4 space-y-1 text-sm text-rose-950">{order.customerReturns.map((customerReturn) => <li key={customerReturn.id}>{customerReturn.returnNumber} · {new Date(customerReturn.createdAt).toLocaleDateString('tr-TR')} · {customerReturn.items.reduce((total, item) => total + Number(item.quantity), 0)} adet</li>)}</ul> : null}
+          {order.customerReturns?.length ? (
+            <div className="mt-4 border-t border-rose-200 pt-3">
+              <button
+                aria-controls="customer-return-history"
+                aria-expanded={isReturnHistoryExpanded}
+                className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-rose-950 hover:text-rose-700"
+                onClick={() => setIsReturnHistoryExpanded((expanded) => !expanded)}
+                type="button"
+              >
+                <span>İade geçmişi · {order.customerReturns.length} kayıt</span>
+                <span className="text-xs font-medium text-rose-700">{isReturnHistoryExpanded ? 'Gizle' : 'Ayrıntıları göster'}</span>
+              </button>
+              <div id="customer-return-history">
+                {isReturnHistoryExpanded ? <ul className="mt-3 space-y-2">
+                  {order.customerReturns.map((customerReturn) => (
+                    <li className="rounded-lg border border-rose-100 bg-white/70 px-3 py-2 text-sm text-rose-950" key={customerReturn.id}>
+                      <p className="font-medium">{customerReturn.returnNumber} · {new Date(customerReturn.createdAt).toLocaleDateString('tr-TR')}</p>
+                      <ul className="mt-1 space-y-1 text-xs text-rose-800">
+                        {customerReturn.items.map((returnItem) => {
+                          const orderItem = order.items.find((item) => item.productId === returnItem.productId);
+                          return <li key={returnItem.productId}>{orderItem?.productName ?? 'Ürün'}: {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
+                        })}
+                      </ul>
+                      {customerReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {customerReturn.reason}</p> : null}
+                    </li>
+                  ))}
+                </ul> : null}
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
