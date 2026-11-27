@@ -323,6 +323,16 @@ X-Organization-Id: <organization-id>
 
 Use `operation: RESERVE` to reserve available stock or `operation: RELEASE` to release an existing reservation without changing on-hand stock.
 
+Top products report endpoint:
+
+```text
+GET http://localhost:3000/api/reports/top-products?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z&sortBy=quantity&limit=10
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+It ranks products from issued internal sales invoices. `sortBy` accepts `quantity` or `revenue`; `limit` is between 1 and 100.
+
 Period report endpoint:
 
 ```text

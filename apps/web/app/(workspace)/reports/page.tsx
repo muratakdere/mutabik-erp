@@ -4,10 +4,16 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
+type ReportKind = 'revenue' | 'top-products';
+type ProductSortBy = 'quantity' | 'revenue';
 type RevenueReport = {
   data: Array<{ period: string; revenue: string; invoiceCount: number }>;
   summary: { totalRevenue: string; invoiceCount: number };
   meta: { from: string; to: string; groupBy: GroupBy };
+};
+type TopProductsReport = {
+  data: Array<{ productId: string; sku: string; name: string; soldQuantity: string; revenue: string }>;
+  meta: { limit: number; sortBy: ProductSortBy; from: string | null; to: string | null };
 };
 type RevenuePeriodInvoices = {
   data: Array<{
@@ -112,8 +118,13 @@ export default function ReportsPage() {
   const [from, setFrom] = useState(initialFilters.from);
   const [to, setTo] = useState(initialFilters.to);
   const [groupBy, setGroupBy] = useState<GroupBy>(initialFilters.groupBy);
+  const [reportKind, setReportKind] = useState<ReportKind>('revenue');
+  const [sortBy, setSortBy] = useState<ProductSortBy>('quantity');
   const [appliedFilters, setAppliedFilters] = useState<AppliedFilters | null>(initialFilters);
+  const [appliedReportKind, setAppliedReportKind] = useState<ReportKind>('revenue');
+  const [appliedSortBy, setAppliedSortBy] = useState<ProductSortBy>('quantity');
   const [report, setReport] = useState<RevenueReport | null>(null);
+  const [topProducts, setTopProducts] = useState<TopProductsReport | null>(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -130,19 +141,30 @@ export default function ReportsPage() {
     const requestFrom = requestFilters.from;
     const requestTo = requestFilters.to;
     const requestGroupBy = requestFilters.groupBy;
+    const requestReportKind = appliedReportKind;
+    const requestSortBy = appliedSortBy;
     const controller = new AbortController();
 
     async function loadReport() {
       setReport(null);
+      setTopProducts(null);
       setError('');
       setIsLoading(true);
       try {
         const params = new URLSearchParams({
           from: toApiDate(requestFrom),
           to: toApiDate(requestTo, true),
-          groupBy: requestGroupBy,
         });
-        const response = await fetch(`/api/reports/revenue-by-period?${params}`, {
+        let endpoint: string;
+        if (requestReportKind === 'revenue') {
+          params.set('groupBy', requestGroupBy);
+          endpoint = '/api/reports/revenue-by-period';
+        } else {
+          params.set('sortBy', requestSortBy);
+          params.set('limit', '10');
+          endpoint = '/api/reports/top-products';
+        }
+        const response = await fetch(`${endpoint}?${params}`, {
           cache: 'no-store',
           signal: controller.signal,
         });
@@ -154,7 +176,8 @@ export default function ReportsPage() {
         if (!body || typeof body !== 'object' || !('data' in body) || !Array.isArray(body.data) || !('meta' in body)) {
           throw new Error('Rapor yanıtı beklenen biçimde değil.');
         }
-        setReport(body as RevenueReport);
+        if (requestReportKind === 'revenue') setReport(body as RevenueReport);
+        else setTopProducts(body as TopProductsReport);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : 'Rapor şu anda yüklenemiyor.');
@@ -166,10 +189,10 @@ export default function ReportsPage() {
 
     void loadReport();
     return () => controller.abort();
-  }, [activeOrganizationId, appliedFilters]);
+  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy]);
 
   useEffect(() => {
-    if (!activeOrganizationId || !appliedFilters || !expandedPeriod) return;
+    if (!activeOrganizationId || !appliedFilters || appliedReportKind !== 'revenue' || !expandedPeriod) return;
     const requestFilters = appliedFilters;
     const requestPeriod = expandedPeriod;
     const controller = new AbortController();
@@ -211,7 +234,7 @@ export default function ReportsPage() {
 
     void loadPeriodInvoices();
     return () => controller.abort();
-  }, [activeOrganizationId, appliedFilters, expandedPeriod, invoicePage, invoiceRetry]);
+  }, [activeOrganizationId, appliedFilters, appliedReportKind, expandedPeriod, invoicePage, invoiceRetry]);
 
   function submitFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,6 +250,8 @@ export default function ReportsPage() {
     setExpandedPeriod(null);
     setInvoicePage(1);
     setAppliedFilters({ from, to, groupBy });
+    setAppliedReportKind(reportKind);
+    setAppliedSortBy(sortBy);
   }
 
   const maxRevenue = Math.max(0, ...(report?.data.map((row) => Number(row.revenue)) ?? []));
@@ -241,25 +266,42 @@ export default function ReportsPage() {
           <p className="mt-1 text-sm text-slate-600">Dönemlere göre Mutabık içindeki satış faturası tutarlarını incele.</p>
         </header>
 
-        <section aria-labelledby="revenue-report-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <section aria-labelledby="report-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-5">
-            <h2 className="font-semibold text-slate-900" id="revenue-report-title">Dönemsel fatura tutarı</h2>
-            <p className="mt-1 text-sm text-slate-600">Yalnızca düzenlenmiş iç sistem satış faturalarını içerir; müşteri iadeleri tutardan düşülmez.</p>
+            <h2 className="font-semibold text-slate-900" id="report-title">
+              {appliedReportKind === 'revenue' ? 'Dönemsel fatura tutarı' : 'En çok satılan ürünler'}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {appliedReportKind === 'revenue'
+                ? 'Yalnızca düzenlenmiş iç sistem satış faturalarını içerir; müşteri iadeleri tutardan düşülmez.'
+                : 'Seçilen tarih aralığındaki satış faturalarına göre en çok satılan ürünleri gösterir.'}
+            </p>
           </div>
 
-          <form className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_180px_auto] lg:items-end" onSubmit={submitFilters}>
+          <form className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_190px_190px_auto] lg:items-end" onSubmit={submitFilters}>
             <label className="text-sm font-medium text-slate-700">Başlangıç tarihi
               <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
             </label>
             <label className="text-sm font-medium text-slate-700">Bitiş tarihi
               <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setTo(event.target.value)} type="date" value={to} />
             </label>
-            <label className="text-sm font-medium text-slate-700">Gruplama
+            <label className="text-sm font-medium text-slate-700">Rapor türü
+              <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setReportKind(event.target.value as ReportKind)} value={reportKind}>
+                <option value="revenue">Fatura tutarı</option>
+                <option value="top-products">En çok satılan ürünler</option>
+              </select>
+            </label>
+            {reportKind === 'revenue' ? <label className="text-sm font-medium text-slate-700">Gruplama
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setGroupBy(event.target.value as GroupBy)} value={groupBy}>
                 <option value="day">Günlük</option>
                 <option value="month">Aylık</option>
               </select>
-            </label>
+            </label> : <label className="text-sm font-medium text-slate-700">Sıralama
+              <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setSortBy(event.target.value as ProductSortBy)} value={sortBy}>
+                <option value="quantity">Satılan miktar</option>
+                <option value="revenue">Satış tutarı</option>
+              </select>
+            </label>}
             <button className="h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={!activeOrganizationId || isLoading} type="submit">{isLoading ? 'Yükleniyor...' : 'Raporu görüntüle'}</button>
           </form>
           {formError ? <p className="mt-3 text-sm text-red-700" role="alert">{formError}</p> : null}
@@ -267,13 +309,13 @@ export default function ReportsPage() {
           {!activeOrganizationId ? (
             <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Raporu görüntülemek için önce bir şirket seç.</p>
           ) : isLoading ? (
-            <p aria-live="polite" className="mt-5 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Fatura verileri yükleniyor...</p>
+            <p aria-live="polite" className="mt-5 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Rapor verileri yükleniyor...</p>
           ) : error ? (
             <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
               <p>{error}</p>
               <button className="mt-2 font-semibold underline" onClick={() => setAppliedFilters((current) => current ? { ...current } : null)} type="button">Tekrar dene</button>
             </div>
-          ) : report ? (
+          ) : appliedReportKind === 'revenue' && report ? (
             <>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <article className="rounded-xl border border-slate-200 bg-white p-4">
@@ -383,6 +425,41 @@ export default function ReportsPage() {
                 </div>
               )}
             </>
+          ) : appliedReportKind === 'top-products' && topProducts ? (
+            topProducts.data.length === 0 ? (
+              <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">Seçilen tarih aralığında satış faturası bulunmuyor.</p>
+            ) : (
+              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-800">İlk {topProducts.data.length} ürün</p>
+                  <p className="text-xs text-slate-500">{topProducts.meta.sortBy === 'quantity' ? 'Satılan miktara göre sıralandı' : 'Satış tutarına göre sıralandı'} · Tutarlar TRY cinsindendir.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[620px] text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Sıra</th>
+                        <th className="px-4 py-3 font-medium">SKU</th>
+                        <th className="px-4 py-3 font-medium">Ürün</th>
+                        <th className="px-4 py-3 text-right font-medium">Satılan miktar</th>
+                        <th className="px-4 py-3 text-right font-medium">Satış tutarı</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {topProducts.data.map((product, index) => (
+                        <tr key={product.productId}>
+                          <td className="whitespace-nowrap px-4 py-3 text-slate-500">{index + 1}</td>
+                          <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-700">{product.sku}</td>
+                          <th className="px-4 py-3 font-medium text-slate-900" scope="row">{product.name}</th>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(product.soldQuantity))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(product.revenue))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
           ) : null}
         </section>
       </div>
