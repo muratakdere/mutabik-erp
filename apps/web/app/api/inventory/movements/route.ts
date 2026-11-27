@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
 
   const parameters = request.nextUrl.searchParams;
   const page = Number(parameters.get('page') ?? '1');
+  const limit = Number(parameters.get('limit') ?? '20');
   const warehouseId = parameters.get('warehouseId')?.trim() ?? '';
   const type = parameters.get('type') ?? '';
   const fromValue = parameters.get('from');
@@ -52,6 +53,12 @@ export async function GET(request: NextRequest) {
   if (!Number.isSafeInteger(page) || page < 1) {
     return NextResponse.json(
       { message: 'Page must be a positive integer.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return NextResponse.json(
+      { message: 'Limit must be an integer between 1 and 100.' },
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
     );
   }
@@ -105,7 +112,7 @@ export async function GET(request: NextRequest) {
   try {
     const upstreamUrl = new URL(`${apiUrl}/inventory/movements`);
     upstreamUrl.searchParams.set('page', String(page));
-    upstreamUrl.searchParams.set('limit', '20');
+    upstreamUrl.searchParams.set('limit', String(limit));
     if (warehouseId) upstreamUrl.searchParams.set('warehouseId', warehouseId);
     if (type) upstreamUrl.searchParams.set('type', type);
     if (from) upstreamUrl.searchParams.set('from', from.toISOString());

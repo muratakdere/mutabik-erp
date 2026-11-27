@@ -62,6 +62,8 @@ type InventoryMovementList = {
     onHandDelta: string;
     reservedDelta: string;
     reason: string | null;
+    referenceType: string | null;
+    referenceId: string | null;
     createdAt: string;
     product: { id: string; sku: string; name: string };
     warehouse: { id: string; code: string; name: string };
@@ -116,6 +118,8 @@ export default function InventoryPage() {
   const [activeTab, setActiveTab] = useState<'balances' | 'movements'>('balances');
   const [page, setPage] = useState(1);
   const [movementPage, setMovementPage] = useState(1);
+  const [isExportingMovements, setIsExportingMovements] = useState(false);
+  const [movementExportError, setMovementExportError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [transferMessage, setTransferMessage] = useState('');
   const [inventoryState, setInventoryState] = useState<InventoryState | null>(null);
@@ -328,6 +332,80 @@ export default function InventoryPage() {
             status: 'loading',
           } satisfies MovementState)
         : null;
+
+  async function exportMovementsCsv() {
+    setIsExportingMovements(true);
+    setMovementExportError('');
+
+    try {
+      const params = new URLSearchParams({ page: '1', limit: '100' });
+      if (appliedMovementFilters.warehouseId) params.set('warehouseId', appliedMovementFilters.warehouseId);
+      if (appliedMovementFilters.type) params.set('type', appliedMovementFilters.type);
+      if (appliedMovementFilters.from) params.set('from', toLocalDateBoundary(appliedMovementFilters.from, false));
+      if (appliedMovementFilters.to) {
+        const selectedEnd = new Date(toLocalDateBoundary(appliedMovementFilters.to, true));
+        params.set('to', (selectedEnd > new Date() ? new Date() : selectedEnd).toISOString());
+      } else {
+        params.set('to', new Date().toISOString());
+      }
+
+      const firstResponse = await fetch(`/api/inventory/movements?${params}`, { cache: 'no-store' });
+      const firstBody = await firstResponse.json().catch(() => null) as InventoryMovementList & { message?: string } | null;
+      if (!firstResponse.ok || !firstBody) throw new Error(firstBody?.message ?? 'Stok hareketleri dışa aktarılamadı.');
+      if (firstBody.meta.total > 10_000) {
+        throw new Error('CSV dışa aktarımı en fazla 10.000 hareketi kapsar. Sonucu daraltmak için tarih, depo veya hareket türü filtresi kullan.');
+      }
+
+      const pages = [firstBody];
+      for (let start = 2; start <= firstBody.meta.totalPages; start += 5) {
+        const pageNumbers = Array.from(
+          { length: Math.min(5, firstBody.meta.totalPages - start + 1) },
+          (_, index) => start + index,
+        );
+        const pageResults = await Promise.all(pageNumbers.map(async (pageNumber) => {
+          const pageParams = new URLSearchParams(params);
+          pageParams.set('page', String(pageNumber));
+          const response = await fetch(`/api/inventory/movements?${pageParams}`, { cache: 'no-store' });
+          const body = await response.json().catch(() => null) as InventoryMovementList & { message?: string } | null;
+          if (!response.ok || !body) throw new Error(body?.message ?? 'Stok hareketleri dışa aktarılamadı.');
+          return body;
+        }));
+        pages.push(...pageResults);
+      }
+
+      const rows = pages.flatMap((pageResult) => pageResult.data);
+      const csvCell = (value: string, protectSpreadsheetFormula = false) => {
+        const safeValue = protectSpreadsheetFormula && /^[\s]*[=+@\-\t\r]/.test(value) ? `'${value}` : value;
+        return `"${safeValue.replaceAll('"', '""')}"`;
+      };
+      const columns = ['Tarih', 'Hareket türü', 'Ürün kodu', 'Ürün', 'Depo kodu', 'Depo', 'Miktar', 'Eldeki değişimi', 'Rezervasyon değişimi', 'Neden', 'Referans türü', 'Referans'];
+      const csvRows = rows.map((movement) => [
+        csvCell(new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(movement.createdAt))),
+        csvCell(movementLabels[movement.type] ?? movement.type),
+        csvCell(movement.product.sku, true),
+        csvCell(movement.product.name, true),
+        csvCell(movement.warehouse.code, true),
+        csvCell(movement.warehouse.name, true),
+        csvCell(movement.quantity),
+        csvCell(movement.onHandDelta),
+        csvCell(movement.reservedDelta),
+        csvCell(movement.reason ?? '', true),
+        csvCell(movement.referenceType ?? '', true),
+        csvCell(movement.referenceId ?? '', true),
+      ].join(','));
+      const csv = `\uFEFF${[columns.map((column) => csvCell(column)).join(','), ...csvRows].join('\r\n')}`;
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `mutabik-stok-hareketleri-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (error) {
+      setMovementExportError(error instanceof Error ? error.message : 'CSV dışa aktarılamadı.');
+    } finally {
+      setIsExportingMovements(false);
+    }
+  }
 
   async function handleAdjustmentSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -808,10 +886,21 @@ export default function InventoryPage() {
             ) : null}
             {currentMovementState?.status === 'success' ? (
               <>
-                <p className="mt-5 text-sm text-slate-600">
-                  Toplam {currentMovementState.data.meta.total} hareket · Sayfa{' '}
-                  {currentMovementState.data.meta.page} / {currentMovementState.data.meta.totalPages || 1}
-                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-slate-600">
+                    Toplam {currentMovementState.data.meta.total} hareket · Sayfa{' '}
+                    {currentMovementState.data.meta.page} / {currentMovementState.data.meta.totalPages || 1}
+                  </p>
+                  <button
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={isExportingMovements}
+                    onClick={() => void exportMovementsCsv()}
+                    type="button"
+                  >
+                    {isExportingMovements ? 'CSV hazırlanıyor...' : 'CSV indir'}
+                  </button>
+                </div>
+                {movementExportError ? <p className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{movementExportError}</p> : null}
                 {currentMovementState.data.data.length === 0 ? (
                   <p className="py-8 text-center text-sm text-slate-600">
                     Seçilen filtrelerde stok hareketi bulunmuyor.
