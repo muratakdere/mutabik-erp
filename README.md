@@ -332,6 +332,16 @@ X-Organization-Id: <organization-id>
 ```
 
 This report groups issued internal sales invoice totals by day or month in the `Europe/Istanbul` business timezone. Each period includes its invoice count, and `summary` includes the total amount and invoice count for the selected range. The date range is inclusive and must start at or before its end. It does not subtract customer returns or represent official accounting revenue.
+
+To inspect invoices in one report period, use the paginated detail endpoint with the same date range and grouping:
+
+```text
+GET http://localhost:3000/api/reports/revenue-by-period/invoices?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z&period=2026-01-01T00:00:00.000Z&groupBy=day&page=1&limit=20
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+The API returns issued invoices for that bucket, including the customer and sales order number. `limit` defaults to 20 and cannot exceed 100; the response includes pagination metadata.
 Inventory read endpoints:
 
 ```text

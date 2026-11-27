@@ -13,6 +13,8 @@ import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto'
 import { InventoryValuationResponse } from './types/inventory-valuation-response.type';
 import { LowStockQueryDto } from './dto/low-stock-query.dto';
 import { LowStockResponse } from './types/low-stock-response.type';
+import { RevenuePeriodInvoicesQueryDto } from './dto/revenue-period-invoices-query.dto';
+import { RevenuePeriodInvoicesResponse } from './types/revenue-period-invoices-response.type';
 
 type TopProductRow = {
   productId: string;
@@ -71,6 +73,15 @@ type LowStockRow = {
   reorderPoint: Prisma.Decimal;
   shortage: Prisma.Decimal;
   total: bigint;
+};
+
+type RevenuePeriodInvoiceRow = {
+  invoiceId: string;
+  invoiceNumber: string;
+  issuedAt: Date;
+  customerName: string;
+  salesOrderNumber: string;
+  grandTotal: Prisma.Decimal;
 };
 
 @Injectable()
@@ -200,6 +211,89 @@ export class ReportsService {
         from: query.from,
         to: query.to,
         groupBy: query.groupBy,
+      },
+    };
+  }
+
+  async revenuePeriodInvoices(
+    organizationId: string,
+    query: RevenuePeriodInvoicesQueryDto,
+  ): Promise<RevenuePeriodInvoicesResponse> {
+    const from = new Date(query.from);
+    const to = new Date(query.to);
+    const period = new Date(query.period);
+    if (from.getTime() > to.getTime()) {
+      throw new BadRequestException('The report start date must be before or equal to the end date.');
+    }
+    if (Number.isNaN(period.getTime())) {
+      throw new BadRequestException('The report period must be a valid date.');
+    }
+
+    const groupBy = query.groupBy === 'month'
+      ? Prisma.sql`'month'`
+      : Prisma.sql`'day'`;
+    const bucket = Prisma.sql`
+      DATE_TRUNC(${groupBy}, i."issuedAt" AT TIME ZONE 'Europe/Istanbul')
+        AT TIME ZONE 'UTC'
+    `;
+    const filters = Prisma.sql`
+      i."organizationId" = ${organizationId}
+      AND i."status" = 'ISSUED'
+      AND i."issuedAt" >= ${from}
+      AND i."issuedAt" <= ${to}
+      AND ${bucket} = ${period}
+    `;
+    const offset = (query.page - 1) * query.limit;
+
+    const [countRows, rows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+        SELECT COUNT(*)::int AS "total"
+        FROM "invoices" i
+        INNER JOIN "sales_orders" so
+          ON so."id" = i."salesOrderId"
+         AND so."organizationId" = ${organizationId}
+        INNER JOIN "customers" c
+          ON c."id" = so."customerId"
+         AND c."organizationId" = ${organizationId}
+        WHERE ${filters}
+      `),
+      this.prisma.$queryRaw<RevenuePeriodInvoiceRow[]>(Prisma.sql`
+        SELECT
+          i."id" AS "invoiceId",
+          i."invoiceNumber",
+          i."issuedAt",
+          c."name" AS "customerName",
+          so."orderNumber" AS "salesOrderNumber",
+          i."grandTotal"
+        FROM "invoices" i
+        INNER JOIN "sales_orders" so
+          ON so."id" = i."salesOrderId"
+         AND so."organizationId" = ${organizationId}
+        INNER JOIN "customers" c
+          ON c."id" = so."customerId"
+         AND c."organizationId" = ${organizationId}
+        WHERE ${filters}
+        ORDER BY i."issuedAt" DESC, i."id" DESC
+        OFFSET ${offset}
+        LIMIT ${query.limit}
+      `),
+    ]);
+
+    const total = countRows[0]?.total ?? 0;
+    return {
+      data: rows.map((row) => ({
+        invoiceId: row.invoiceId,
+        invoiceNumber: row.invoiceNumber,
+        issuedAt: row.issuedAt.toISOString(),
+        customerName: row.customerName,
+        salesOrderNumber: row.salesOrderNumber,
+        grandTotal: row.grandTotal.toString(),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
       },
     };
   }

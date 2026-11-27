@@ -19,6 +19,8 @@ import { InventoryValuationQueryDto } from './dto/inventory-valuation-query.dto'
 import { InventoryValuationResponse } from './types/inventory-valuation-response.type';
 import { LowStockQueryDto } from './dto/low-stock-query.dto';
 import { LowStockResponse } from './types/low-stock-response.type';
+import { RevenuePeriodInvoicesQueryDto } from './dto/revenue-period-invoices-query.dto';
+import { RevenuePeriodInvoicesResponse } from './types/revenue-period-invoices-response.type';
 
 @Controller('reports')
 @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
@@ -40,6 +42,14 @@ export class ReportsController {
     @Query() query: RevenueByPeriodQueryDto,
   ): Promise<RevenueByPeriodResponse> {
     return this.reportsService.revenueByPeriod(organization.id, query);
+  }
+
+  @Get('revenue-by-period/invoices')
+  revenuePeriodInvoices(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: RevenuePeriodInvoicesQueryDto,
+  ): Promise<RevenuePeriodInvoicesResponse> {
+    return this.reportsService.revenuePeriodInvoices(organization.id, query);
   }
 
   @Get('sales-by-customer')

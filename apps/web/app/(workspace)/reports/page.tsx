@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
@@ -8,6 +8,17 @@ type RevenueReport = {
   data: Array<{ period: string; revenue: string; invoiceCount: number }>;
   summary: { totalRevenue: string; invoiceCount: number };
   meta: { from: string; to: string; groupBy: GroupBy };
+};
+type RevenuePeriodInvoices = {
+  data: Array<{
+    invoiceId: string;
+    invoiceNumber: string;
+    issuedAt: string;
+    customerName: string;
+    salesOrderNumber: string;
+    grandTotal: string;
+  }>;
+  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 type AppliedFilters = { from: string; to: string; groupBy: GroupBy };
 
@@ -106,6 +117,12 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [expandedPeriod, setExpandedPeriod] = useState<string | null>(null);
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [periodInvoices, setPeriodInvoices] = useState<RevenuePeriodInvoices | null>(null);
+  const [isLoadingInvoices, setIsLoadingInvoices] = useState(false);
+  const [invoiceError, setInvoiceError] = useState('');
+  const [invoiceRetry, setInvoiceRetry] = useState(0);
 
   useEffect(() => {
     const requestFilters = appliedFilters;
@@ -151,6 +168,51 @@ export default function ReportsPage() {
     return () => controller.abort();
   }, [activeOrganizationId, appliedFilters]);
 
+  useEffect(() => {
+    if (!activeOrganizationId || !appliedFilters || !expandedPeriod) return;
+    const requestFilters = appliedFilters;
+    const requestPeriod = expandedPeriod;
+    const controller = new AbortController();
+
+    async function loadPeriodInvoices() {
+      setPeriodInvoices(null);
+      setInvoiceError('');
+      setIsLoadingInvoices(true);
+      try {
+        const params = new URLSearchParams({
+          from: toApiDate(requestFilters.from),
+          to: toApiDate(requestFilters.to, true),
+          period: requestPeriod,
+          groupBy: requestFilters.groupBy,
+          page: String(invoicePage),
+          limit: '20',
+        });
+        const response = await fetch(`/api/reports/revenue-by-period/invoices?${params}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          if (response.status === 403) throw new Error('Bu raporu görüntüleme iznin yok. reports.read izni gerekir.');
+          throw new Error(getErrorMessage(body));
+        }
+        if (!body || typeof body !== 'object' || !('data' in body) || !Array.isArray(body.data) || !('meta' in body)) {
+          throw new Error('Fatura detayÄ± beklenen biÃ§imde deÄŸil.');
+        }
+        setPeriodInvoices(body as RevenuePeriodInvoices);
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setInvoiceError(cause instanceof Error ? cause.message : 'Fatura detaylarÄ± ÅŸu anda yÃ¼klenemiyor.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingInvoices(false);
+      }
+    }
+
+    void loadPeriodInvoices();
+    return () => controller.abort();
+  }, [activeOrganizationId, appliedFilters, expandedPeriod, invoicePage, invoiceRetry]);
+
   function submitFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError('');
@@ -162,6 +224,8 @@ export default function ReportsPage() {
       setFormError('Başlangıç tarihi bitiş tarihinden sonra olamaz.');
       return;
     }
+    setExpandedPeriod(null);
+    setInvoicePage(1);
     setAppliedFilters({ from, to, groupBy });
   }
 
@@ -243,12 +307,75 @@ export default function ReportsPage() {
                         {report.data.map((row) => {
                           const amount = Number(row.revenue);
                           const width = maxRevenue > 0 ? Math.max(3, (amount / maxRevenue) * 100) : 0;
-                          return <tr key={row.period}>
-                            <th className="whitespace-nowrap px-4 py-3 font-medium text-slate-800" scope="row">{formatPeriod(row.period, report.meta.groupBy)}</th>
+                          const isExpanded = expandedPeriod === row.period;
+                          return <Fragment key={row.period}>
+                          <tr key={row.period}>
+                            <th className="whitespace-nowrap px-4 py-3 font-medium text-slate-800" scope="row">
+                              <button
+                                aria-expanded={isExpanded}
+                                className="text-left text-blue-700 underline-offset-4 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"
+                                onClick={() => {
+                                  setExpandedPeriod(isExpanded ? null : row.period);
+                                  setInvoicePage(1);
+                                }}
+                                type="button"
+                              >
+                                {formatPeriod(row.period, report.meta.groupBy)}
+                              </button>
+                            </th>
                             {hasMultiplePeriods ? <td className="px-4 py-3"><div aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${width}%` }} /></div></td> : null}
                             <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR').format(row.invoiceCount)}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(amount)}</td>
-                          </tr>;
+                          </tr>
+                          {isExpanded ? <tr key={`${row.period}-invoices`}>
+                            <td className="bg-slate-50 px-4 py-4" colSpan={hasMultiplePeriods ? 4 : 3}>
+                              <div className="rounded-lg border border-slate-200 bg-white p-4">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                  <h3 className="font-semibold text-slate-900">{formatPeriod(row.period, report.meta.groupBy)} faturalarÄ±</h3>
+                                  {periodInvoices ? <p className="text-sm text-slate-500">{new Intl.NumberFormat('tr-TR').format(periodInvoices.meta.total)} fatura</p> : null}
+                                </div>
+                                {isLoadingInvoices ? <p aria-live="polite" className="py-4 text-sm text-slate-600">Faturalar yÃ¼kleniyor...</p> : null}
+                                {invoiceError ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
+                                  <p>{invoiceError}</p>
+                                  <button className="mt-2 font-semibold underline" onClick={() => setInvoiceRetry((retry) => retry + 1)} type="button">Tekrar dene</button>
+                                </div> : null}
+                                {!isLoadingInvoices && !invoiceError && periodInvoices?.data.length === 0 ? <p className="py-4 text-sm text-slate-600">Bu dÃ¶nemde listelenecek fatura yok.</p> : null}
+                                {!isLoadingInvoices && !invoiceError && periodInvoices && periodInvoices.data.length > 0 ? <>
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[560px] text-left text-sm">
+                                      <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                                        <tr>
+                                          <th className="px-3 py-2 font-medium">Fatura / sipariş</th>
+                                          <th className="px-3 py-2 font-medium">Tarih</th>
+                                          <th className="px-3 py-2 font-medium">MÃ¼ÅŸteri</th>
+                                          <th className="px-3 py-2 text-right font-medium">Tutar</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {periodInvoices.data.map((invoice) => <tr key={invoice.invoiceId}>
+                                          <td className="whitespace-nowrap px-3 py-2">
+                                            <p className="font-medium text-slate-800">{invoice.invoiceNumber}</p>
+                                            <p className="mt-0.5 text-xs text-slate-500">Sipariş {invoice.salesOrderNumber}</p>
+                                          </td>
+                                          <td className="whitespace-nowrap px-3 py-2 text-slate-600">{periodFormat.format(new Date(invoice.issuedAt))}</td>
+                                          <td className="px-3 py-2 text-slate-700">{invoice.customerName}</td>
+                                          <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(invoice.grandTotal))}</td>
+                                        </tr>)}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                  {periodInvoices.meta.totalPages > 1 ? <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                                    <p className="text-slate-600">Sayfa {periodInvoices.meta.page} / {periodInvoices.meta.totalPages}</p>
+                                    <div className="flex gap-2">
+                                      <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invoicePage <= 1 || isLoadingInvoices} onClick={() => setInvoicePage((page) => page - 1)} type="button">Ã–nceki</button>
+                                      <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invoicePage >= periodInvoices.meta.totalPages || isLoadingInvoices} onClick={() => setInvoicePage((page) => page + 1)} type="button">Sonraki</button>
+                                    </div>
+                                  </div> : null}
+                                </> : null}
+                              </div>
+                            </td>
+                          </tr> : null}
+                          </Fragment>;
                         })}
                       </tbody>
                     </table>

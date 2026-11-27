@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { TopProductsQueryDto } from './dto/top-products-query.dto';
 import { RevenueByPeriodQueryDto } from './dto/revenue-by-period-query.dto';
+import { RevenuePeriodInvoicesQueryDto } from './dto/revenue-period-invoices-query.dto';
 import { ReportsService } from './reports.service';
 import { SalesByCustomerQueryDto } from './dto/sales-by-customer-query.dto';
 import { PurchasesBySupplierQueryDto } from './dto/purchases-by-supplier-query.dto';
@@ -121,6 +122,58 @@ describe('ReportsService', () => {
     });
 
     await expect(service.revenueByPeriod('org_1', query)).rejects.toBeInstanceOf(BadRequestException);
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('lists invoices from the selected tenant and Istanbul period with pagination', async () => {
+    const queryRaw = jest.fn()
+      .mockResolvedValueOnce([{ total: 21 }])
+      .mockResolvedValueOnce([{
+        invoiceId: 'invoice_1',
+        invoiceNumber: 'INV-001',
+        issuedAt: new Date('2026-01-15T10:00:00.000Z'),
+        customerName: 'ABC Ltd.',
+        salesOrderNumber: 'SO-001',
+        grandTotal: new Prisma.Decimal('1500.00'),
+      }]);
+    const service = new ReportsService({ $queryRaw: queryRaw } as unknown as PrismaService);
+    const query = Object.assign(new RevenuePeriodInvoicesQueryDto(), {
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-01-31T23:59:59.999Z',
+      period: '2026-01-15T00:00:00.000Z',
+      groupBy: 'day' as const,
+      page: 2,
+      limit: 20,
+    });
+
+    await expect(service.revenuePeriodInvoices('org_1', query)).resolves.toEqual({
+      data: [{
+        invoiceId: 'invoice_1',
+        invoiceNumber: 'INV-001',
+        issuedAt: '2026-01-15T10:00:00.000Z',
+        customerName: 'ABC Ltd.',
+        salesOrderNumber: 'SO-001',
+        grandTotal: '1500',
+      }],
+      meta: { page: 2, limit: 20, total: 21, totalPages: 2 },
+    });
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+    for (const [sql] of queryRaw.mock.calls) {
+      expect((sql as Prisma.Sql).sql).toContain('Europe/Istanbul');
+      expect((sql as Prisma.Sql).values).toContain('org_1');
+    }
+  });
+
+  it('rejects reversed invoice detail date ranges before querying the database', async () => {
+    const queryRaw = jest.fn();
+    const service = new ReportsService({ $queryRaw: queryRaw } as unknown as PrismaService);
+    const query = Object.assign(new RevenuePeriodInvoicesQueryDto(), {
+      from: '2026-02-01T00:00:00.000Z',
+      to: '2026-01-01T00:00:00.000Z',
+      period: '2026-01-01T00:00:00.000Z',
+    });
+
+    await expect(service.revenuePeriodInvoices('org_1', query)).rejects.toBeInstanceOf(BadRequestException);
     expect(queryRaw).not.toHaveBeenCalled();
   });
 
