@@ -343,6 +343,16 @@ X-Organization-Id: <organization-id>
 
 It reports issued invoice count, sold quantity, and invoice total for each customer. `sortBy` accepts `quantity` or `revenue`; `limit` is between 1 and 100.
 
+Purchases by supplier report endpoint:
+
+```text
+GET http://localhost:3000/api/reports/purchases-by-supplier?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z&sortBy=cost&limit=10
+Authorization: Bearer <access-token>
+X-Organization-Id: <organization-id>
+```
+
+It reports issued supplier invoice count, quantity on invoice items, and the supplier invoices' grand total per supplier. `sortBy` accepts `quantity` or `cost` (`cost` sorts by invoice grand total); `limit` is between 1 and 100. This is supplier invoice spend, not inventory valuation or cost of goods sold.
+
 Period report endpoint:
 
 ```text

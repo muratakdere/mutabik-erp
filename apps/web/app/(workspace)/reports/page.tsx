@@ -4,8 +4,9 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
-type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer';
+type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer' | 'purchases-by-supplier';
 type ProductSortBy = 'quantity' | 'revenue';
+type SupplierSortBy = 'quantity' | 'cost';
 type RevenueReport = {
   data: Array<{ period: string; revenue: string; invoiceCount: number }>;
   summary: { totalRevenue: string; invoiceCount: number };
@@ -18,6 +19,10 @@ type TopProductsReport = {
 type SalesByCustomerReport = {
   data: Array<{ customerId: string; code: string; name: string; salesCount: number; soldQuantity: string; revenue: string }>;
   meta: { limit: number; sortBy: ProductSortBy; from: string | null; to: string | null };
+};
+type PurchasesBySupplierReport = {
+  data: Array<{ supplierId: string; code: string; name: string; invoiceCount: number; purchasedQuantity: string; cost: string }>;
+  meta: { limit: number; sortBy: SupplierSortBy; from: string | null; to: string | null };
 };
 type RevenuePeriodInvoices = {
   data: Array<{
@@ -124,12 +129,15 @@ export default function ReportsPage() {
   const [groupBy, setGroupBy] = useState<GroupBy>(initialFilters.groupBy);
   const [reportKind, setReportKind] = useState<ReportKind>('revenue');
   const [sortBy, setSortBy] = useState<ProductSortBy>('quantity');
+  const [supplierSortBy, setSupplierSortBy] = useState<SupplierSortBy>('cost');
   const [appliedFilters, setAppliedFilters] = useState<AppliedFilters | null>(initialFilters);
   const [appliedReportKind, setAppliedReportKind] = useState<ReportKind>('revenue');
   const [appliedSortBy, setAppliedSortBy] = useState<ProductSortBy>('quantity');
+  const [appliedSupplierSortBy, setAppliedSupplierSortBy] = useState<SupplierSortBy>('cost');
   const [report, setReport] = useState<RevenueReport | null>(null);
   const [topProducts, setTopProducts] = useState<TopProductsReport | null>(null);
   const [salesByCustomer, setSalesByCustomer] = useState<SalesByCustomerReport | null>(null);
+  const [purchasesBySupplier, setPurchasesBySupplier] = useState<PurchasesBySupplierReport | null>(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -148,12 +156,14 @@ export default function ReportsPage() {
     const requestGroupBy = requestFilters.groupBy;
     const requestReportKind = appliedReportKind;
     const requestSortBy = appliedSortBy;
+    const requestSupplierSortBy = appliedSupplierSortBy;
     const controller = new AbortController();
 
     async function loadReport() {
       setReport(null);
       setTopProducts(null);
       setSalesByCustomer(null);
+      setPurchasesBySupplier(null);
       setError('');
       setIsLoading(true);
       try {
@@ -169,10 +179,14 @@ export default function ReportsPage() {
           params.set('sortBy', requestSortBy);
           params.set('limit', '10');
           endpoint = '/api/reports/top-products';
-        } else {
+        } else if (requestReportKind === 'sales-by-customer') {
           params.set('sortBy', requestSortBy);
           params.set('limit', '10');
           endpoint = '/api/reports/sales-by-customer';
+        } else {
+          params.set('sortBy', requestSupplierSortBy);
+          params.set('limit', '10');
+          endpoint = '/api/reports/purchases-by-supplier';
         }
         const response = await fetch(`${endpoint}?${params}`, {
           cache: 'no-store',
@@ -188,7 +202,8 @@ export default function ReportsPage() {
         }
         if (requestReportKind === 'revenue') setReport(body as RevenueReport);
         else if (requestReportKind === 'top-products') setTopProducts(body as TopProductsReport);
-        else setSalesByCustomer(body as SalesByCustomerReport);
+        else if (requestReportKind === 'sales-by-customer') setSalesByCustomer(body as SalesByCustomerReport);
+        else setPurchasesBySupplier(body as PurchasesBySupplierReport);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : 'Rapor şu anda yüklenemiyor.');
@@ -200,7 +215,7 @@ export default function ReportsPage() {
 
     void loadReport();
     return () => controller.abort();
-  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy]);
+  }, [activeOrganizationId, appliedFilters, appliedReportKind, appliedSortBy, appliedSupplierSortBy]);
 
   useEffect(() => {
     if (!activeOrganizationId || !appliedFilters || appliedReportKind !== 'revenue' || !expandedPeriod) return;
@@ -263,6 +278,7 @@ export default function ReportsPage() {
     setAppliedFilters({ from, to, groupBy });
     setAppliedReportKind(reportKind);
     setAppliedSortBy(sortBy);
+    setAppliedSupplierSortBy(supplierSortBy);
   }
 
   const maxRevenue = Math.max(0, ...(report?.data.map((row) => Number(row.revenue)) ?? []));
@@ -282,14 +298,17 @@ export default function ReportsPage() {
             <h2 className="font-semibold text-slate-900" id="report-title">
               {appliedReportKind === 'revenue'
                 ? 'Dönemsel fatura tutarı'
-                : appliedReportKind === 'top-products' ? 'En çok satılan ürünler' : 'Müşteriye göre satış'}
+                : appliedReportKind === 'top-products' ? 'En çok satılan ürünler'
+                  : appliedReportKind === 'sales-by-customer' ? 'Müşteriye göre satış' : 'Tedarikçiye göre satın alma'}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               {appliedReportKind === 'revenue'
                 ? 'Yalnızca düzenlenmiş iç sistem satış faturalarını içerir; müşteri iadeleri tutardan düşülmez.'
                 : appliedReportKind === 'top-products'
                   ? 'Seçilen tarih aralığındaki satış faturalarına göre en çok satılan ürünleri gösterir.'
-                  : 'Düzenlenmiş satış faturalarına göre müşteri başına satış adedi, miktar ve tutarı gösterir.'}
+                  : appliedReportKind === 'sales-by-customer'
+                    ? 'Düzenlenmiş satış faturalarına göre müşteri başına fatura adedi, miktar ve tutarı gösterir.'
+                    : 'Düzenlenmiş tedarikçi faturalarına göre tedarikçi başına fatura adedi, alınan miktar ve maliyeti gösterir.'}
             </p>
           </div>
 
@@ -305,12 +324,18 @@ export default function ReportsPage() {
                 <option value="revenue">Fatura tutarı</option>
                 <option value="top-products">En çok satılan ürünler</option>
                 <option value="sales-by-customer">Müşteriye göre satış</option>
+                <option value="purchases-by-supplier">Tedarikçiye göre satın alma</option>
               </select>
             </label>
             {reportKind === 'revenue' ? <label className="text-sm font-medium text-slate-700">Gruplama
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setGroupBy(event.target.value as GroupBy)} value={groupBy}>
                 <option value="day">Günlük</option>
                 <option value="month">Aylık</option>
+              </select>
+            </label> : reportKind === 'purchases-by-supplier' ? <label className="text-sm font-medium text-slate-700">Sıralama
+              <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setSupplierSortBy(event.target.value as SupplierSortBy)} value={supplierSortBy}>
+                <option value="cost">Satın alma maliyeti</option>
+                <option value="quantity">Alınan miktar</option>
               </select>
             </label> : <label className="text-sm font-medium text-slate-700">Sıralama
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setSortBy(event.target.value as ProductSortBy)} value={sortBy}>
@@ -506,6 +531,43 @@ export default function ReportsPage() {
                           <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR').format(customer.salesCount)}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(customer.soldQuantity))}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(customer.revenue))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          ) : appliedReportKind === 'purchases-by-supplier' && purchasesBySupplier ? (
+            purchasesBySupplier.data.length === 0 ? (
+              <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">Seçilen tarih aralığında düzenlenmiş tedarikçi faturası bulunmuyor.</p>
+            ) : (
+              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-800">İlk {purchasesBySupplier.data.length} tedarikçi</p>
+                  <p className="text-xs text-slate-500">{purchasesBySupplier.meta.sortBy === 'quantity' ? 'Alınan miktara göre sıralandı' : 'Satın alma faturası tutarına göre sıralandı'} · Tutarlar TRY cinsindendir.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Sıra</th>
+                        <th className="px-4 py-3 font-medium">Tedarikçi kodu</th>
+                        <th className="px-4 py-3 font-medium">Tedarikçi</th>
+                        <th className="px-4 py-3 text-right font-medium">Fatura adedi</th>
+                        <th className="px-4 py-3 text-right font-medium">Alınan miktar</th>
+                        <th className="px-4 py-3 text-right font-medium">Satın alma faturası tutarı</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {purchasesBySupplier.data.map((supplier, index) => (
+                        <tr key={supplier.supplierId}>
+                          <td className="whitespace-nowrap px-4 py-3 text-slate-500">{index + 1}</td>
+                          <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-700">{supplier.code}</td>
+                          <th className="px-4 py-3 font-medium text-slate-900" scope="row">{supplier.name}</th>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR').format(supplier.invoiceCount)}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(supplier.purchasedQuantity))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(supplier.cost))}</td>
                         </tr>
                       ))}
                     </tbody>
