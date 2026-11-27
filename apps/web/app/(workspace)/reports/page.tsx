@@ -197,12 +197,12 @@ export default function ReportsPage() {
           throw new Error(getErrorMessage(body));
         }
         if (!body || typeof body !== 'object' || !('data' in body) || !Array.isArray(body.data) || !('meta' in body)) {
-          throw new Error('Fatura detayÄ± beklenen biÃ§imde deÄŸil.');
+          throw new Error('Fatura detayı beklenen biçimde değil.');
         }
         setPeriodInvoices(body as RevenuePeriodInvoices);
       } catch (cause) {
         if (!controller.signal.aborted) {
-          setInvoiceError(cause instanceof Error ? cause.message : 'Fatura detaylarÄ± ÅŸu anda yÃ¼klenemiyor.');
+          setInvoiceError(cause instanceof Error ? cause.message : 'Fatura detayları şu anda yüklenemiyor.');
         }
       } finally {
         if (!controller.signal.aborted) setIsLoadingInvoices(false);
@@ -331,15 +331,15 @@ export default function ReportsPage() {
                             <td className="bg-slate-50 px-4 py-4" colSpan={hasMultiplePeriods ? 4 : 3}>
                               <div className="rounded-lg border border-slate-200 bg-white p-4">
                                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                  <h3 className="font-semibold text-slate-900">{formatPeriod(row.period, report.meta.groupBy)} faturalarÄ±</h3>
+                                  <h3 className="font-semibold text-slate-900">{formatPeriod(row.period, report.meta.groupBy)} faturaları</h3>
                                   {periodInvoices ? <p className="text-sm text-slate-500">{new Intl.NumberFormat('tr-TR').format(periodInvoices.meta.total)} fatura</p> : null}
                                 </div>
-                                {isLoadingInvoices ? <p aria-live="polite" className="py-4 text-sm text-slate-600">Faturalar yÃ¼kleniyor...</p> : null}
+                                {isLoadingInvoices ? <p aria-live="polite" className="py-4 text-sm text-slate-600">Faturalar yükleniyor...</p> : null}
                                 {invoiceError ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
                                   <p>{invoiceError}</p>
                                   <button className="mt-2 font-semibold underline" onClick={() => setInvoiceRetry((retry) => retry + 1)} type="button">Tekrar dene</button>
                                 </div> : null}
-                                {!isLoadingInvoices && !invoiceError && periodInvoices?.data.length === 0 ? <p className="py-4 text-sm text-slate-600">Bu dÃ¶nemde listelenecek fatura yok.</p> : null}
+                                {!isLoadingInvoices && !invoiceError && periodInvoices?.data.length === 0 ? <p className="py-4 text-sm text-slate-600">Bu dönemde listelenecek fatura yok.</p> : null}
                                 {!isLoadingInvoices && !invoiceError && periodInvoices && periodInvoices.data.length > 0 ? <>
                                   <div className="overflow-x-auto">
                                     <table className="w-full min-w-[560px] text-left text-sm">
@@ -347,7 +347,7 @@ export default function ReportsPage() {
                                         <tr>
                                           <th className="px-3 py-2 font-medium">Fatura / sipariş</th>
                                           <th className="px-3 py-2 font-medium">Tarih</th>
-                                          <th className="px-3 py-2 font-medium">MÃ¼ÅŸteri</th>
+                                          <th className="px-3 py-2 font-medium">Müşteri</th>
                                           <th className="px-3 py-2 text-right font-medium">Tutar</th>
                                         </tr>
                                       </thead>
@@ -367,7 +367,7 @@ export default function ReportsPage() {
                                   {periodInvoices.meta.totalPages > 1 ? <div className="mt-3 flex items-center justify-between gap-3 text-sm">
                                     <p className="text-slate-600">Sayfa {periodInvoices.meta.page} / {periodInvoices.meta.totalPages}</p>
                                     <div className="flex gap-2">
-                                      <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invoicePage <= 1 || isLoadingInvoices} onClick={() => setInvoicePage((page) => page - 1)} type="button">Ã–nceki</button>
+                                      <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invoicePage <= 1 || isLoadingInvoices} onClick={() => setInvoicePage((page) => page - 1)} type="button">Önceki</button>
                                       <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invoicePage >= periodInvoices.meta.totalPages || isLoadingInvoices} onClick={() => setInvoicePage((page) => page + 1)} type="button">Sonraki</button>
                                     </div>
                                   </div> : null}
