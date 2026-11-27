@@ -389,10 +389,10 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
               <div className="space-y-3">
                 {order.items.map((item) => {
                   const remaining = Math.max(0, Math.round(Number(item.quantity) * 1000) - (returnedByProduct.get(item.productId) ?? 0)) / 1000;
-                  return <label className="grid gap-1 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
-                    <span className="text-slate-800">{item.productName} · kalan {quantityFormat.format(remaining)} {item.unit}</span>
-                    <input aria-label={`${item.productName} iade miktarı`} className="rounded-lg border border-slate-300 px-3 py-2" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.productId] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.productId]: event.target.value }))} />
-                  </label>;
+                  return <div className="grid gap-2 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
+                    <label className="text-slate-800" htmlFor={`return-quantity-${item.id}`}>{item.productName} · kalan {quantityFormat.format(remaining)} {item.unit}</label>
+                    <input id={`return-quantity-${item.id}`} aria-label={`${item.productName} iade miktarı`} className="block h-10 w-full min-w-0 appearance-auto rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900 shadow-sm" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.productId] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.productId]: event.target.value }))} />
+                  </div>;
                 })}
               </div>
               <label className="mt-4 block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
