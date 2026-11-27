@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
-type ReportKind = 'revenue' | 'top-products';
+type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer';
 type ProductSortBy = 'quantity' | 'revenue';
 type RevenueReport = {
   data: Array<{ period: string; revenue: string; invoiceCount: number }>;
@@ -13,6 +13,10 @@ type RevenueReport = {
 };
 type TopProductsReport = {
   data: Array<{ productId: string; sku: string; name: string; soldQuantity: string; revenue: string }>;
+  meta: { limit: number; sortBy: ProductSortBy; from: string | null; to: string | null };
+};
+type SalesByCustomerReport = {
+  data: Array<{ customerId: string; code: string; name: string; salesCount: number; soldQuantity: string; revenue: string }>;
   meta: { limit: number; sortBy: ProductSortBy; from: string | null; to: string | null };
 };
 type RevenuePeriodInvoices = {
@@ -125,6 +129,7 @@ export default function ReportsPage() {
   const [appliedSortBy, setAppliedSortBy] = useState<ProductSortBy>('quantity');
   const [report, setReport] = useState<RevenueReport | null>(null);
   const [topProducts, setTopProducts] = useState<TopProductsReport | null>(null);
+  const [salesByCustomer, setSalesByCustomer] = useState<SalesByCustomerReport | null>(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -148,6 +153,7 @@ export default function ReportsPage() {
     async function loadReport() {
       setReport(null);
       setTopProducts(null);
+      setSalesByCustomer(null);
       setError('');
       setIsLoading(true);
       try {
@@ -159,10 +165,14 @@ export default function ReportsPage() {
         if (requestReportKind === 'revenue') {
           params.set('groupBy', requestGroupBy);
           endpoint = '/api/reports/revenue-by-period';
-        } else {
+        } else if (requestReportKind === 'top-products') {
           params.set('sortBy', requestSortBy);
           params.set('limit', '10');
           endpoint = '/api/reports/top-products';
+        } else {
+          params.set('sortBy', requestSortBy);
+          params.set('limit', '10');
+          endpoint = '/api/reports/sales-by-customer';
         }
         const response = await fetch(`${endpoint}?${params}`, {
           cache: 'no-store',
@@ -177,7 +187,8 @@ export default function ReportsPage() {
           throw new Error('Rapor yanıtı beklenen biçimde değil.');
         }
         if (requestReportKind === 'revenue') setReport(body as RevenueReport);
-        else setTopProducts(body as TopProductsReport);
+        else if (requestReportKind === 'top-products') setTopProducts(body as TopProductsReport);
+        else setSalesByCustomer(body as SalesByCustomerReport);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : 'Rapor şu anda yüklenemiyor.');
@@ -269,12 +280,16 @@ export default function ReportsPage() {
         <section aria-labelledby="report-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-5">
             <h2 className="font-semibold text-slate-900" id="report-title">
-              {appliedReportKind === 'revenue' ? 'Dönemsel fatura tutarı' : 'En çok satılan ürünler'}
+              {appliedReportKind === 'revenue'
+                ? 'Dönemsel fatura tutarı'
+                : appliedReportKind === 'top-products' ? 'En çok satılan ürünler' : 'Müşteriye göre satış'}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               {appliedReportKind === 'revenue'
                 ? 'Yalnızca düzenlenmiş iç sistem satış faturalarını içerir; müşteri iadeleri tutardan düşülmez.'
-                : 'Seçilen tarih aralığındaki satış faturalarına göre en çok satılan ürünleri gösterir.'}
+                : appliedReportKind === 'top-products'
+                  ? 'Seçilen tarih aralığındaki satış faturalarına göre en çok satılan ürünleri gösterir.'
+                  : 'Düzenlenmiş satış faturalarına göre müşteri başına satış adedi, miktar ve tutarı gösterir.'}
             </p>
           </div>
 
@@ -289,6 +304,7 @@ export default function ReportsPage() {
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setReportKind(event.target.value as ReportKind)} value={reportKind}>
                 <option value="revenue">Fatura tutarı</option>
                 <option value="top-products">En çok satılan ürünler</option>
+                <option value="sales-by-customer">Müşteriye göre satış</option>
               </select>
             </label>
             {reportKind === 'revenue' ? <label className="text-sm font-medium text-slate-700">Gruplama
@@ -453,6 +469,43 @@ export default function ReportsPage() {
                           <th className="px-4 py-3 font-medium text-slate-900" scope="row">{product.name}</th>
                           <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(product.soldQuantity))}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(product.revenue))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          ) : appliedReportKind === 'sales-by-customer' && salesByCustomer ? (
+            salesByCustomer.data.length === 0 ? (
+              <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">Seçilen tarih aralığında satış faturası bulunmuyor.</p>
+            ) : (
+              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-800">İlk {salesByCustomer.data.length} müşteri</p>
+                  <p className="text-xs text-slate-500">{salesByCustomer.meta.sortBy === 'quantity' ? 'Satılan miktara göre sıralandı' : 'Satış tutarına göre sıralandı'} · Tutarlar TRY cinsindendir.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Sıra</th>
+                        <th className="px-4 py-3 font-medium">Müşteri kodu</th>
+                        <th className="px-4 py-3 font-medium">Müşteri</th>
+                        <th className="px-4 py-3 text-right font-medium">Fatura adedi</th>
+                        <th className="px-4 py-3 text-right font-medium">Satılan miktar</th>
+                        <th className="px-4 py-3 text-right font-medium">Satış tutarı</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {salesByCustomer.data.map((customer, index) => (
+                        <tr key={customer.customerId}>
+                          <td className="whitespace-nowrap px-4 py-3 text-slate-500">{index + 1}</td>
+                          <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-700">{customer.code}</td>
+                          <th className="px-4 py-3 font-medium text-slate-900" scope="row">{customer.name}</th>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR').format(customer.salesCount)}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">{new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(Number(customer.soldQuantity))}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{money.format(Number(customer.revenue))}</td>
                         </tr>
                       ))}
                     </tbody>
