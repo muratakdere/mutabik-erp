@@ -18,6 +18,7 @@ type SalesOrderDetail = {
   notes: string | null;
   items: Array<{
     id: string;
+    productId: string;
     productSku: string;
     productName: string;
     unit: string;
@@ -35,6 +36,14 @@ type SalesOrderDetail = {
     grandTotal: string;
     issuedAt: string;
   } | null;
+  customerReturns: Array<{
+    id: string;
+    returnNumber: string;
+    status: string;
+    reason: string | null;
+    createdAt: string;
+    items: Array<{ productId: string; quantity: string }>;
+  }>;
 };
 type PageState =
   | { key: string; status: 'error'; message: string }
@@ -126,6 +135,11 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
   const [isConfirmingInvoice, setIsConfirmingInvoice] = useState(false);
   const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
   const [invoiceError, setInvoiceError] = useState('');
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, string>>({});
+  const [returnReason, setReturnReason] = useState('');
+  const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
+  const [isCreatingReturn, setIsCreatingReturn] = useState(false);
+  const [returnError, setReturnError] = useState('');
   const steps = ['Taslak', 'Onay', 'Sevkiyat', 'Fatura'];
   const activeStep = order.status === 'INVOICED' ? 4
     : order.status === 'SHIPPED' ? 3
@@ -201,6 +215,63 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
       setInvoiceError(cause instanceof Error ? cause.message : 'Satış faturası oluşturulamadı.');
     } finally {
       setIsCreatingInvoice(false);
+    }
+  }
+
+  const returnedByProduct = new Map<string, number>();
+  for (const customerReturn of order.customerReturns ?? []) {
+    if (customerReturn.status !== 'COMPLETED') continue;
+    for (const item of customerReturn.items) {
+      returnedByProduct.set(item.productId, (returnedByProduct.get(item.productId) ?? 0) + Math.round(Number(item.quantity) * 1000));
+    }
+  }
+
+  async function createReturn() {
+    if (isCreatingReturn) return;
+    const items: Array<{ productId: string; quantity: number }> = [];
+    let hasInvalidQuantity = false;
+    for (const item of order.items) {
+      const rawQuantity = returnQuantities[item.productId] ?? '';
+      if (!rawQuantity.trim()) continue;
+      const quantity = Number(rawQuantity);
+      const remainingMilliUnits = Math.round(Number(item.quantity) * 1000) - (returnedByProduct.get(item.productId) ?? 0);
+      if (!Number.isFinite(quantity) || quantity <= 0 || Math.round(quantity * 1000) > remainingMilliUnits) {
+        hasInvalidQuantity = true;
+        break;
+      }
+      items.push({ productId: item.productId, quantity: Math.round(quantity * 1000) / 1000 });
+    }
+    if (hasInvalidQuantity) {
+      setReturnError('Girilen miktarları kontrol edin; her iade miktarı sıfırdan büyük ve kalan miktarı aşmamalı.');
+      return;
+    }
+    if (items.length === 0) {
+      setReturnError('En az bir ürün için kalan miktarı aşmayan bir iade miktarı girin.');
+      return;
+    }
+    setReturnError('');
+    setIsCreatingReturn(true);
+    try {
+      const response = await fetch(`/api/sales-orders/${encodeURIComponent(order.id)}/returns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, ...(returnReason.trim() ? { reason: returnReason.trim() } : {}) }),
+        cache: 'no-store',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 403) throw new Error('Bu iade için inventory.adjust izni gerekir.');
+        if (response.status === 409) throw new Error('İade miktarı siparişte kalan miktarı aşıyor. Sipariş detayını yenileyip tekrar deneyin.');
+        throw new Error(getErrorMessage(body));
+      }
+      setIsConfirmingReturn(false);
+      setReturnQuantities({});
+      setReturnReason('');
+      onOrderUpdated();
+    } catch (cause) {
+      setReturnError(cause instanceof Error ? cause.message : 'Müşteri iadesi kaydedilemedi.');
+    } finally {
+      setIsCreatingReturn(false);
     }
   }
 
@@ -302,6 +373,39 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
               </div>
             </div>
           )}
+        </section>
+      ) : null}
+
+      {order.status === 'SHIPPED' || order.status === 'INVOICED' ? (
+        <section aria-label="Müşteri iadesi" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Stok sonrası işlem</p>
+          <h2 className="mt-1 font-semibold text-rose-950">Müşteri iadesi kaydet</h2>
+          <p className="mt-1 text-sm text-rose-900">İade edilen miktar bu siparişin sevk deposuna geri alınır. Önceki iadeler düşülerek kalan miktar gösterilir.</p>
+          {returnError ? <p className="mt-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
+          {!isConfirmingReturn ? (
+            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">İade başlat</button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-white p-4">
+              <div className="space-y-3">
+                {order.items.map((item) => {
+                  const remaining = Math.max(0, Math.round(Number(item.quantity) * 1000) - (returnedByProduct.get(item.productId) ?? 0)) / 1000;
+                  return <label className="grid gap-1 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
+                    <span className="text-slate-800">{item.productName} · kalan {quantityFormat.format(remaining)} {item.unit}</span>
+                    <input aria-label={`${item.productName} iade miktarı`} className="rounded-lg border border-slate-300 px-3 py-2" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.productId] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.productId]: event.target.value }))} />
+                  </label>;
+                })}
+              </div>
+              <label className="mt-4 block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
+                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
+              </label>
+              <p className="mt-3 text-xs text-rose-800">Kaydetme sırasında iade kaydı, stok hareketi ve denetim kaydı birlikte oluşturulur. Bu işlem için inventory.adjust izni gerekir.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" disabled={isCreatingReturn} onClick={() => void createReturn()} type="button">{isCreatingReturn ? 'İade kaydediliyor...' : 'İadeyi kaydet'}</button>
+                <button className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-950 hover:bg-rose-100" disabled={isCreatingReturn} onClick={() => setIsConfirmingReturn(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+          {order.customerReturns?.length ? <ul className="mt-4 space-y-1 text-sm text-rose-950">{order.customerReturns.map((customerReturn) => <li key={customerReturn.id}>{customerReturn.returnNumber} · {new Date(customerReturn.createdAt).toLocaleDateString('tr-TR')} · {customerReturn.items.reduce((total, item) => total + Number(item.quantity), 0)} adet</li>)}</ul> : null}
         </section>
       ) : null}
 

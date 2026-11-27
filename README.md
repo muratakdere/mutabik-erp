@@ -380,9 +380,9 @@ Implemented so far:
 - Internal invoice records created from shipped orders
 - Partial customer returns with transaction-safe stock movements
 - Next.js BFF with Redis-backed opaque sessions
-- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, sales order draft creation/details, confirmation, shipment and invoice recording, purchase order draft creation/details, purchase approval, partial goods receipt, and supplier invoice recording
+- Dashboard, inventory, product, warehouse, customer, supplier, sales/purchase order lists, sales order draft creation/details, confirmation, shipment, invoice recording and customer returns, purchase order draft creation/details, purchase approval, partial goods receipt, and supplier invoice recording
 - Tenant-scoped sales and purchase order lists/details and pagination/filtering APIs
 
 Next planned step:
 
-- Add customer return actions to the BFF and sales order detail screen.
+- Exercise the sales return workflow end-to-end, then continue with the remaining sales and reporting UX.

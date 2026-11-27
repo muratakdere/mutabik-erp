@@ -95,6 +95,10 @@ export class SalesOrdersService {
             issuedAt: true,
           },
         },
+        customerReturns: {
+          orderBy: { createdAt: 'desc' },
+          include: { items: { select: { productId: true, quantity: true } } },
+        },
       },
     });
 
@@ -113,6 +117,17 @@ export class SalesOrdersService {
             issuedAt: order.invoice.issuedAt.toISOString(),
           }
         : null,
+      customerReturns: order.customerReturns.map((customerReturn) => ({
+        id: customerReturn.id,
+        returnNumber: customerReturn.returnNumber,
+        status: customerReturn.status,
+        reason: customerReturn.reason,
+        createdAt: customerReturn.createdAt.toISOString(),
+        items: customerReturn.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity.toString(),
+        })),
+      })),
     };
   }
 

@@ -64,6 +64,14 @@ describe('SalesOrdersService', () => {
         grandTotal: new Prisma.Decimal('24.00'),
         issuedAt,
       },
+      customerReturns: [{
+        id: 'return_1',
+        returnNumber: 'RET-001',
+        status: 'COMPLETED',
+        reason: 'Damaged',
+        createdAt: new Date('2026-11-25T00:00:00.000Z'),
+        items: [{ productId: 'product_1', quantity: new Prisma.Decimal('1') }],
+      }],
     };
     const prisma = {
       salesOrder: { findFirst: jest.fn().mockResolvedValue(detailOrder) },
@@ -91,6 +99,10 @@ describe('SalesOrdersService', () => {
             issuedAt: true,
           },
         },
+        customerReturns: {
+          orderBy: { createdAt: 'desc' },
+          include: { items: { select: { productId: true, quantity: true } } },
+        },
       },
     });
     expect(result).toMatchObject({
@@ -98,6 +110,11 @@ describe('SalesOrdersService', () => {
       customer: { name: 'Demo Customer' },
       warehouse: { name: 'Main warehouse' },
       invoice: { invoiceNumber: 'INV-001', grandTotal: '24', issuedAt: issuedAt.toISOString() },
+      customerReturns: [{
+        returnNumber: 'RET-001',
+        status: 'COMPLETED',
+        items: [{ productId: 'product_1', quantity: '1' }],
+      }],
       items: [{ productSku: 'SKU-001', quantity: '2', unitPrice: '10' }],
     });
   });

@@ -38,4 +38,12 @@ export interface SalesOrderDetailResponse extends SalesOrderResponse {
     grandTotal: string;
     issuedAt: string;
   } | null;
+  customerReturns: Array<{
+    id: string;
+    returnNumber: string;
+    status: string;
+    reason: string | null;
+    createdAt: string;
+    items: Array<{ productId: string; quantity: string }>;
+  }>;
 }
