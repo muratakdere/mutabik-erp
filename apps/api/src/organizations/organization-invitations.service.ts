@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { MembershipStatus, OrganizationStatus, Prisma, RoleKey, UserStatus } from '@prisma/client';
@@ -14,6 +15,7 @@ import { PasswordService } from '../auth/password.service';
 import { PrismaService } from '../common/database/prisma.service';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { AcceptNewInvitationDto } from './dto/accept-new-invitation.dto';
+import { ListInvitationsQueryDto } from './dto/list-invitations-query.dto';
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -62,32 +64,8 @@ export class OrganizationInvitationsService {
     const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
 
     const organizationName = await this.prisma.$transaction(async (tx) => {
-      // Role and membership changes use the same organization lock.
-      const [organization] = await tx.$queryRaw<Array<{
-        name: string;
-        status: OrganizationStatus;
-      }>>`
-        SELECT "name", "status"
-        FROM "organizations"
-        WHERE "id" = ${organizationId}
-        FOR UPDATE
-      `;
-      if (!organization || organization.status !== OrganizationStatus.ACTIVE) {
-        throw new ForbiddenException('Organization is not active.');
-      }
-
-      const actor = await tx.membership.findUnique({
-        where: { organizationId_userId: { organizationId, userId: actorUserId } },
-        select: { role: true, status: true },
-      });
-      if (!actor || actor.status !== MembershipStatus.ACTIVE ||
-          (actor.role !== RoleKey.OWNER && actor.role !== RoleKey.ADMIN)) {
-        throw new ForbiddenException('You cannot invite members to this organization.');
-      }
-      if ((dto.role === RoleKey.OWNER || dto.role === RoleKey.ADMIN) &&
-          actor.role !== RoleKey.OWNER) {
-        throw new ForbiddenException('Only an owner can assign this role.');
-      }
+      const actor = await this.lockAndCheckManager(tx, organizationId, actorUserId);
+      this.checkInviteRole(actor.role, dto.role);
 
       const existingUser = await tx.user.findFirst({
         where: { email: { equals: dto.email, mode: 'insensitive' } },
@@ -118,7 +96,7 @@ export class OrganizationInvitationsService {
         after: { email: dto.email, role: dto.role, expiresAt: expiresAt.toISOString() },
       }, tx);
 
-      return organization.name;
+      return actor.organizationName;
     });
 
     try {
@@ -129,6 +107,139 @@ export class OrganizationInvitationsService {
     }
 
     return { message: 'Davet e-postası gönderildi.' };
+  }
+
+  async listInvitations(organizationId: string, query: ListInvitationsQueryDto) {
+    const where = { organizationId };
+    const [total, invitations] = await Promise.all([
+      this.prisma.organizationInvitation.count({ where }),
+      this.prisma.organizationInvitation.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+        select: { id: true, email: true, role: true, expiresAt: true, createdAt: true },
+      }),
+    ]);
+    const now = Date.now();
+    return {
+      data: invitations.map((invitation) => ({
+        id: invitation.id,
+        email: invitation.email,
+        role: invitation.role,
+        createdAt: invitation.createdAt.toISOString(),
+        expiresAt: invitation.expiresAt.toISOString(),
+        status: invitation.expiresAt.getTime() > now ? 'PENDING' : 'EXPIRED',
+      })),
+      meta: { page: query.page, limit: query.limit, total,
+        totalPages: Math.ceil(total / query.limit) },
+    };
+  }
+
+  async resendInvitation(
+    organizationId: string,
+    invitationId: string,
+    actorUserId: string,
+  ): Promise<{ message: string }> {
+    const token = this.tokens.createInvitationToken();
+    const tokenHash = this.tokens.hashInvitationToken(token);
+    const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
+    const target = await this.prisma.$transaction(async (tx) => {
+      const actor = await this.lockAndCheckManager(tx, organizationId, actorUserId);
+      const invitation = await tx.organizationInvitation.findFirst({
+        where: { id: invitationId, organizationId },
+        select: { id: true, email: true, role: true, expiresAt: true },
+      });
+      if (!invitation) throw new NotFoundException('Invitation not found.');
+      this.checkInviteRole(actor.role, invitation.role);
+
+      const existingUser = await tx.user.findFirst({
+        where: { email: { equals: invitation.email, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existingUser) {
+        const membership = await tx.membership.findUnique({
+          where: { organizationId_userId: { organizationId, userId: existingUser.id } },
+          select: { id: true },
+        });
+        if (membership) throw new ConflictException('This email already belongs to this organization.');
+      }
+
+      await tx.organizationInvitation.update({
+        where: { id: invitation.id },
+        data: { tokenHash, expiresAt, invitedByUserId: actorUserId },
+      });
+      await this.auditLogs.create({
+        organizationId, userId: actorUserId, action: 'INVITATION_RESENT',
+        entity: 'OrganizationInvitation', entityId: invitation.id,
+        before: { expiresAt: invitation.expiresAt.toISOString() },
+        after: { email: invitation.email, role: invitation.role, expiresAt: expiresAt.toISOString() },
+      }, tx);
+      return { email: invitation.email, organizationName: actor.organizationName };
+    });
+
+    try {
+      await this.emails.sendInvitationEmail(target.email, target.organizationName, token);
+    } catch (error) {
+      this.logger.error('Invitation resend email could not be sent.', error instanceof Error ? error.stack : undefined);
+      throw new ServiceUnavailableException('Invitation email could not be sent. Please retry.');
+    }
+    return { message: 'Davet e-postası yeniden gönderildi.' };
+  }
+
+  async revokeInvitation(
+    organizationId: string,
+    invitationId: string,
+    actorUserId: string,
+  ): Promise<{ message: string }> {
+    await this.prisma.$transaction(async (tx) => {
+      const actor = await this.lockAndCheckManager(tx, organizationId, actorUserId);
+      const invitation = await tx.organizationInvitation.findFirst({
+        where: { id: invitationId, organizationId },
+        select: { id: true, email: true, role: true },
+      });
+      if (!invitation) throw new NotFoundException('Invitation not found.');
+      this.checkInviteRole(actor.role, invitation.role);
+      await tx.organizationInvitation.delete({ where: { id: invitation.id } });
+      await this.auditLogs.create({
+        organizationId, userId: actorUserId, action: 'INVITATION_REVOKED',
+        entity: 'OrganizationInvitation', entityId: invitation.id,
+        before: { email: invitation.email, role: invitation.role },
+      }, tx);
+    });
+    return { message: 'Davet iptal edildi.' };
+  }
+
+  private async lockAndCheckManager(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    actorUserId: string,
+  ): Promise<{ organizationName: string; role: RoleKey }> {
+    // Serialize invitation changes with acceptance and membership role/status changes.
+    const [organization] = await tx.$queryRaw<Array<{ name: string; status: OrganizationStatus }>>`
+      SELECT "name", "status"
+      FROM "organizations"
+      WHERE "id" = ${organizationId}
+      FOR UPDATE
+    `;
+    if (!organization || organization.status !== OrganizationStatus.ACTIVE) {
+      throw new ForbiddenException('Organization is not active.');
+    }
+    const actor = await tx.membership.findUnique({
+      where: { organizationId_userId: { organizationId, userId: actorUserId } },
+      select: { role: true, status: true },
+    });
+    if (!actor || actor.status !== MembershipStatus.ACTIVE ||
+        (actor.role !== RoleKey.OWNER && actor.role !== RoleKey.ADMIN)) {
+      throw new ForbiddenException('You cannot manage invitations in this organization.');
+    }
+    return { organizationName: organization.name, role: actor.role };
+  }
+
+  private checkInviteRole(actorRole: RoleKey, inviteRole: RoleKey): void {
+    if ((inviteRole === RoleKey.OWNER || inviteRole === RoleKey.ADMIN) && actorRole !== RoleKey.OWNER) {
+      throw new ForbiddenException('Only an owner can manage this invitation.');
+    }
   }
 
   async acceptExistingUserInvitation(

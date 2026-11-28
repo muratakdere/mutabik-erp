@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getAuthenticatedSession } from '@/lib/authenticated-session';
 import { deleteSession } from '@/lib/session-store';
-import { POST } from './route';
+import { GET, POST } from './route';
 
 jest.mock('next/server', () => ({ ...jest.requireActual('next/server'), connection: async () => undefined }));
 jest.mock('@/lib/authenticated-session', () => ({ getAuthenticatedSession: jest.fn() }));
@@ -57,5 +57,29 @@ describe('BFF organization invitation creation', () => {
     );
     const response = await POST(request(input));
     expect(response.status).toBe(403);
+  });
+
+  it('lists only the selected organization invitations with the requested page', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [], meta: { page: 2, total: 0, totalPages: 0 } }), { status: 200 }),
+    );
+    const response = await GET(new NextRequest('http://localhost:3001/api/organizations/invitations?page=2', {
+      headers: { Cookie: 'mutabik_session=session_1' },
+    }));
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledWith(expect.stringMatching(/\/organizations\/invitations\?page=2&limit=20$/),
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer access-secret', 'X-Organization-Id': 'org_1' },
+        cache: 'no-store',
+      }));
+  });
+
+  it('rejects invalid invitation list pages before calling NestJS', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch');
+    const response = await GET(new NextRequest('http://localhost:3001/api/organizations/invitations?page=0', {
+      headers: { Cookie: 'mutabik_session=session_1' },
+    }));
+    expect(response.status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
   });
 });

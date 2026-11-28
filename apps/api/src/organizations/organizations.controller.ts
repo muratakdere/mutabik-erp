@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { PERMISSIONS } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
@@ -18,6 +18,7 @@ import { OrganizationInvitationsService } from './organization-invitations.servi
 import { VerificationTokenDto } from '../auth/dto/verification-token.dto';
 import { Throttle } from '@nestjs/throttler';
 import { AcceptNewInvitationDto } from './dto/accept-new-invitation.dto';
+import { ListInvitationsQueryDto } from './dto/list-invitations-query.dto';
 
 @Controller('organizations')
 export class OrganizationsController {
@@ -51,6 +52,38 @@ export class OrganizationsController {
     return this.invitationsService.createInvitation(
       organization.id, user.id, dto,
     );
+  }
+
+  @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  @Get('invitations')
+  listInvitations(
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ListInvitationsQueryDto,
+  ) {
+    return this.invitationsService.listInvitations(organization.id, query);
+  }
+
+  @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  @Post('invitations/:invitationId/resend')
+  resendInvitation(
+    @Param('invitationId') invitationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<{ message: string }> {
+    return this.invitationsService.resendInvitation(organization.id, invitationId, user.id);
+  }
+
+  @UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  @Delete('invitations/:invitationId')
+  revokeInvitation(
+    @Param('invitationId') invitationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentOrganization() organization: OrganizationContext,
+  ): Promise<{ message: string }> {
+    return this.invitationsService.revokeInvitation(organization.id, invitationId, user.id);
   }
 
   @UseGuards(JwtAuthGuard)

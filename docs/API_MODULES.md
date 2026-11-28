@@ -179,6 +179,8 @@ Current first slice:
 - `GET /api/organizations` lists active organizations available to the authenticated user.
 - `GET /api/organizations/context` requires `X-Organization-Id` and verifies active membership before attaching the organization context to the request.
 - `POST /api/organizations/invitations` requires `users.manage`. It stores one pending invitation per organization and normalized email, with a hashed token and seven-day expiry, then sends an email link.
+- `GET /api/organizations/invitations?page=1&limit=20` requires `users.manage` and lists only the selected organization's unaccepted invitations. Results include `PENDING` or `EXPIRED` status and pagination metadata; raw tokens are never returned.
+- `POST /api/organizations/invitations/:invitationId/resend` requires `users.manage`, rotates the stored token and extends expiry by seven days before mailing a fresh link. The old link immediately stops working. `DELETE /api/organizations/invitations/:invitationId` removes the invitation and invalidates its link. Both actions write audit events and are scoped to the selected organization. ADMIN cannot manage OWNER or ADMIN invitations.
 - `POST /api/organizations/invitations/details` returns the company name, invited email, and role for a valid, unexpired token; it does not expose whether an account exists.
 - OWNER may invite any role; ADMIN may invite roles other than OWNER and ADMIN. The API checks the inviter's active membership again inside the database transaction.
 - `POST /api/organizations/invitations/accept` lets an authenticated, verified user accept a valid invitation only when the account email matches the invited email. The token claim, membership creation, and audit event run in one transaction.

@@ -19,6 +19,19 @@ type PageState =
   | { organizationId: string; status: 'error'; message: string }
   | { organizationId: string; status: 'success'; members: Member[] };
 
+type Invitation = {
+  id: string;
+  email: string;
+  role: string;
+  status: 'PENDING' | 'EXPIRED';
+  createdAt: string;
+  expiresAt: string;
+};
+
+type InvitationsState =
+  | { organizationId: string; page: number; status: 'error'; message: string }
+  | { organizationId: string; page: number; status: 'success'; data: Invitation[]; totalPages: number; total: number };
+
 const roleLabels: Record<string, string> = {
   OWNER: 'Şirket sahibi',
   ADMIN: 'Yönetici',
@@ -44,7 +57,15 @@ export default function MembersPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('VIEWER');
   const [isInviting, setIsInviting] = useState(false);
+  const [invitationPageState, setInvitationPageState] = useState<{ organizationId: string | null; page: number }>({
+    organizationId: null, page: 1,
+  });
+  const [invitationsState, setInvitationsState] = useState<InvitationsState | null>(null);
+  const [invitationsRefreshKey, setInvitationsRefreshKey] = useState(0);
+  const [pendingInvitationId, setPendingInvitationId] = useState<string | null>(null);
   const activeRole = organizations.find((organization) => organization.id === activeOrganizationId)?.role;
+  const invitationPage = invitationPageState.organizationId === activeOrganizationId
+    ? invitationPageState.page : 1;
   const selectedInviteRole = activeRole !== 'OWNER' && (inviteRole === 'OWNER' || inviteRole === 'ADMIN')
     ? 'VIEWER'
     : inviteRole;
@@ -84,6 +105,37 @@ export default function MembersPage() {
     void loadMembers();
     return () => controller.abort();
   }, [activeOrganizationId, refreshKey]);
+
+  useEffect(() => {
+    if (!activeOrganizationId || (activeRole !== 'OWNER' && activeRole !== 'ADMIN')) return;
+    const organizationId = activeOrganizationId;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch(`/api/organizations/invitations?page=${invitationPage}`, {
+          cache: 'no-store', signal: controller.signal,
+        });
+        const body = await response.json().catch(() => null) as
+          | { data: Invitation[]; meta: { total: number; totalPages: number } }
+          | { message?: string | string[] }
+          | null;
+        if (!response.ok || !body || !('data' in body) || !Array.isArray(body.data)) {
+          const message = body && 'message' in body ? body.message : undefined;
+          throw new Error(Array.isArray(message) ? message.join(', ') : message ?? 'Davetler alınamadı.');
+        }
+        if (!controller.signal.aborted) {
+          setInvitationsState({ organizationId, page: invitationPage, status: 'success',
+            data: body.data, total: body.meta.total, totalPages: body.meta.totalPages });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setInvitationsState({ organizationId, page: invitationPage, status: 'error',
+            message: error instanceof Error ? error.message : 'Davetler alınamadı.' });
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [activeOrganizationId, activeRole, invitationPage, invitationsRefreshKey]);
 
   async function updateMember(
     member: Member,
@@ -156,10 +208,41 @@ export default function MembersPage() {
       }
       setInviteEmail('');
       setActionMessage({ kind: 'success', text: 'Davet e-postası gönderildi. Kişi kabul edince üye listesinde görünecek.' });
+      setInvitationPageState({ organizationId: activeOrganizationId, page: 1 });
+      setInvitationsState(null);
+      setInvitationsRefreshKey((value) => value + 1);
     } catch (error) {
       setActionMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Davet gönderilemedi.' });
     } finally {
       setIsInviting(false);
+    }
+  }
+
+  async function manageInvitation(invitation: Invitation, action: 'resend' | 'revoke') {
+    if (pendingInvitationId) return;
+    if (action === 'revoke' && !window.confirm(`${invitation.email} adresine gönderilen daveti iptal etmek istiyor musun?`)) return;
+    setPendingInvitationId(invitation.id);
+    setActionMessage(null);
+    try {
+      const response = await fetch(
+        `/api/organizations/invitations/${encodeURIComponent(invitation.id)}${action === 'resend' ? '/resend' : ''}`,
+        { method: action === 'resend' ? 'POST' : 'DELETE', cache: 'no-store' },
+      );
+      const body = await response.json().catch(() => null) as { message?: string | string[] } | null;
+      if (!response.ok) {
+        const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+        throw new Error(response.status === 404 ? 'Bu davet artık bulunmuyor. Listeyi yenile.' : message ?? 'İşlem tamamlanamadı.');
+      }
+      setActionMessage({ kind: 'success', text: action === 'resend'
+        ? 'Yeni davet bağlantısı gönderildi. Önceki bağlantı artık geçersiz.'
+        : 'Davet iptal edildi. Eski bağlantı artık kullanılamaz.' });
+      setInvitationPageState({ organizationId: activeOrganizationId, page: 1 });
+      setInvitationsState(null);
+      setInvitationsRefreshKey((value) => value + 1);
+    } catch (error) {
+      setActionMessage({ kind: 'error', text: error instanceof Error ? error.message : 'İşlem tamamlanamadı.' });
+    } finally {
+      setPendingInvitationId(null);
     }
   }
 
@@ -168,6 +251,8 @@ export default function MembersPage() {
     : activeOrganizationId
       ? ({ organizationId: activeOrganizationId, status: 'loading' } satisfies PageState)
       : null;
+  const currentInvitations = invitationsState?.organizationId === activeOrganizationId && invitationsState.page === invitationPage
+    ? invitationsState : null;
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
@@ -191,6 +276,7 @@ export default function MembersPage() {
         ) : (
           <>
           {(activeRole === 'OWNER' || activeRole === 'ADMIN') ? (
+            <>
             <section aria-label="Kullanıcı daveti" className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="font-semibold text-slate-900">Yeni kullanıcı davet et</h2>
               <p className="mt-1 text-sm text-slate-600">Davet e-postası 7 gün geçerlidir. Kabul edilene kadar erişim verilmez.</p>
@@ -210,6 +296,40 @@ export default function MembersPage() {
                 <button className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" disabled={isInviting} type="submit">{isInviting ? 'Gönderiliyor...' : 'Davet gönder'}</button>
               </form>
             </section>
+            <section aria-label="Gönderilmiş davetler" className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="font-semibold text-slate-900">Gönderilmiş davetler</h2>
+              <p className="mt-1 text-sm text-slate-600">Kabul edilmemiş davetleri yönet. Süresi dolan davetler yeniden gönderilebilir.</p>
+              {!currentInvitations ? <p className="mt-4 text-sm text-slate-600">Davetler yükleniyor...</p> : null}
+              {currentInvitations?.status === 'error' ? <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{currentInvitations.message}</p> : null}
+              {currentInvitations?.status === 'success' && currentInvitations.data.length === 0 ? <p className="mt-4 text-sm text-slate-600">Bu sayfada bekleyen davet yok.</p> : null}
+              {currentInvitations?.status === 'success' && currentInvitations.data.length > 0 ? (
+                <ul className="mt-4 divide-y divide-slate-100">
+                  {currentInvitations.data.map((invitation) => {
+                    const canManage = activeRole === 'OWNER' || (invitation.role !== 'OWNER' && invitation.role !== 'ADMIN');
+                    return <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={invitation.id}>
+                      <div>
+                        <p className="font-medium text-slate-900">{invitation.email}</p>
+                        <p className="mt-1 text-xs text-slate-600">{roleLabels[invitation.role] ?? invitation.role} · {invitation.status === 'EXPIRED' ? 'Süresi doldu' : 'Kabul bekliyor'} · Son geçerlilik: {joinedAtFormatter.format(new Date(invitation.expiresAt))}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50" disabled={!canManage || pendingInvitationId !== null} onClick={() => void manageInvitation(invitation, 'resend')} type="button">Yeniden gönder</button>
+                        <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" disabled={!canManage || pendingInvitationId !== null} onClick={() => void manageInvitation(invitation, 'revoke')} type="button">İptal et</button>
+                      </div>
+                    </li>;
+                  })}
+                </ul>
+              ) : null}
+              {currentInvitations?.status === 'success' && currentInvitations.totalPages > 1 ? (
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-sm text-slate-600">
+                  <span>Sayfa {invitationPage} / {currentInvitations.totalPages} · Toplam {currentInvitations.total} davet</span>
+                  <div className="flex gap-2">
+                    <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invitationPage <= 1} onClick={() => setInvitationPageState({ organizationId: activeOrganizationId, page: invitationPage - 1 })} type="button">Önceki</button>
+                    <button className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50" disabled={invitationPage >= currentInvitations.totalPages} onClick={() => setInvitationPageState({ organizationId: activeOrganizationId, page: invitationPage + 1 })} type="button">Sonraki</button>
+                  </div>
+                </div>
+              ) : null}
+            </section>
+            </>
           ) : null}
           <section aria-label="Şirket kullanıcıları" className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             {current?.status === 'loading' ? (

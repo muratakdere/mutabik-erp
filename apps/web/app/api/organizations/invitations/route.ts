@@ -10,6 +10,60 @@ const roles = [
   'WAREHOUSE_MANAGER', 'ACCOUNTANT', 'VIEWER',
 ];
 
+export async function GET(request: NextRequest) {
+  await connection();
+  const sessionId = request.cookies.get(cookieName)?.value;
+  if (!sessionId) {
+    return NextResponse.json({ message: 'Önce giriş yapmalısın.' }, { status: 401, headers });
+  }
+  const pageText = request.nextUrl.searchParams.get('page') ?? '1';
+  const page = Number(pageText);
+  if (!Number.isSafeInteger(page) || page < 1) {
+    return NextResponse.json({ message: 'Sayfa numarası geçersiz.' }, { status: 400, headers });
+  }
+  let session;
+  try {
+    session = await getAuthenticatedSession(sessionId);
+  } catch {
+    return NextResponse.json({ message: 'Oturum şu anda doğrulanamadı.' }, { status: 503, headers });
+  }
+  if (!session) {
+    const response = NextResponse.json({ message: 'Oturum süresi doldu.' }, { status: 401, headers });
+    response.cookies.set(cookieName, '', {
+      httpOnly: true, secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax', path: '/', maxAge: 0,
+    });
+    return response;
+  }
+  if (!session.activeOrganizationId) {
+    return NextResponse.json({ message: 'Önce bir şirket seçmelisin.' }, { status: 409, headers });
+  }
+  try {
+    const upstream = await fetch(`${apiUrl}/organizations/invitations?page=${page}&limit=20`, {
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+        'X-Organization-Id': session.activeOrganizationId,
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
+    });
+    const body = await upstream.json().catch(() => null);
+    const response = NextResponse.json(body ?? { message: 'Davetler alınamadı.' }, {
+      status: upstream.status, headers,
+    });
+    if (upstream.status === 401) {
+      await deleteSession(sessionId, session.userId).catch(() => undefined);
+      response.cookies.set(cookieName, '', {
+        httpOnly: true, secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax', path: '/', maxAge: 0,
+      });
+    }
+    return response;
+  } catch {
+    return NextResponse.json({ message: 'Davet servisine ulaşılamıyor.' }, { status: 503, headers });
+  }
+}
+
 export async function POST(request: NextRequest) {
   await connection();
   const allowedOrigins = (process.env.BFF_ALLOWED_ORIGINS ?? 'http://localhost:3001')

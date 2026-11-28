@@ -35,15 +35,15 @@ export default function AcceptInvitationPage() {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    const invitationToken = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    if (!invitationToken) {
-      setMessage('Davet bağlantısında gerekli bilgi bulunamadı.');
-      setState('error');
-      return;
-    }
-    setToken(invitationToken);
     const controller = new AbortController();
     void (async () => {
+      const invitationToken = new URLSearchParams(window.location.hash.slice(1)).get('token');
+      if (!invitationToken) {
+        setMessage('Davet bağlantısında gerekli bilgi bulunamadı.');
+        setState('error');
+        return;
+      }
+      setToken(invitationToken);
       try {
         const response = await fetch('/api/organizations/invitations/details', {
           method: 'POST',

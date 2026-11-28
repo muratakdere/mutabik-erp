@@ -13,11 +13,25 @@ function setup(actorRole: RoleKey = RoleKey.OWNER) {
     membership: { findUnique: jest.fn()
       .mockResolvedValueOnce({ role: actorRole, status: MembershipStatus.ACTIVE }) },
     user: { findFirst: jest.fn().mockResolvedValue(null) },
-    organizationInvitation: { upsert: jest.fn().mockResolvedValue({ id: 'invite_1' }) },
+    organizationInvitation: {
+      upsert: jest.fn().mockResolvedValue({ id: 'invite_1' }),
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'invite_1', email: 'ada@example.test', role: RoleKey.VIEWER,
+        expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+      }),
+      update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({}),
+    },
   };
   const invitationDetailsQuery = jest.fn();
+  const invitationListQuery = jest.fn();
+  const invitationCountQuery = jest.fn();
   const prisma = {
-    organizationInvitation: { findFirst: invitationDetailsQuery },
+    organizationInvitation: {
+      findFirst: invitationDetailsQuery,
+      findMany: invitationListQuery,
+      count: invitationCountQuery,
+    },
     $transaction: jest.fn(async (callback) => callback(tx)),
   } as unknown as PrismaService;
   const tokens = {
@@ -27,7 +41,8 @@ function setup(actorRole: RoleKey = RoleKey.OWNER) {
   const emails = { sendInvitationEmail: jest.fn().mockResolvedValue(undefined) } as unknown as EmailService;
   const auditLogs = { create: jest.fn().mockResolvedValue({}) } as unknown as AuditLogsService;
   const service = new OrganizationInvitationsService(prisma, tokens, emails, auditLogs, {} as PasswordService);
-  return { tx, tokens, emails, auditLogs, service, invitationDetailsQuery };
+  return { tx, tokens, emails, auditLogs, service, invitationDetailsQuery,
+    invitationListQuery, invitationCountQuery };
 }
 
 describe('OrganizationInvitationsService', () => {
@@ -69,6 +84,75 @@ describe('OrganizationInvitationsService', () => {
       where: { organizationId_userId: { organizationId: 'org_1', userId: 'owner_1' } },
       select: { role: true, status: true },
     });
+  });
+
+  it('lists only the selected organization invitations with pagination and expiry state', async () => {
+    const { service, invitationListQuery, invitationCountQuery } = setup();
+    invitationCountQuery.mockResolvedValue(21);
+    invitationListQuery.mockResolvedValue([{
+      id: 'invite_1', email: 'ada@example.test', role: RoleKey.VIEWER,
+      createdAt: new Date('2026-11-01T00:00:00.000Z'),
+      expiresAt: new Date('2026-11-08T00:00:00.000Z'),
+    }]);
+    await expect(service.listInvitations('org_1', { page: 2, limit: 20 }))
+      .resolves.toMatchObject({
+        data: [{ id: 'invite_1', status: 'EXPIRED' }],
+        meta: { page: 2, limit: 20, total: 21, totalPages: 2 },
+      });
+    expect(invitationCountQuery).toHaveBeenCalledWith({ where: { organizationId: 'org_1' } });
+    expect(invitationListQuery).toHaveBeenCalledWith(expect.objectContaining({
+      where: { organizationId: 'org_1' }, skip: 20, take: 20,
+    }));
+  });
+
+  it('rotates the token when resending and mails only the new token', async () => {
+    const { tx, emails, auditLogs, service } = setup();
+    await expect(service.resendInvitation('org_1', 'invite_1', 'owner_1'))
+      .resolves.toEqual({ message: 'Davet e-postası yeniden gönderildi.' });
+    expect(tx.organizationInvitation.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'invite_1', organizationId: 'org_1' },
+    }));
+    expect(tx.organizationInvitation.update).toHaveBeenCalledWith({
+      where: { id: 'invite_1' },
+      data: { tokenHash: 'hashed-token', expiresAt: expect.any(Date), invitedByUserId: 'owner_1' },
+    });
+    expect(auditLogs.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'INVITATION_RESENT', entityId: 'invite_1',
+    }), tx);
+    expect(emails.sendInvitationEmail).toHaveBeenCalledWith('ada@example.test', 'Acme', 'raw-token');
+  });
+
+  it('prevents admins from resending or revoking privileged invitations', async () => {
+    const first = setup(RoleKey.ADMIN);
+    first.tx.organizationInvitation.findFirst.mockResolvedValue({
+      id: 'invite_1', email: 'owner@example.test', role: RoleKey.OWNER,
+      expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+    });
+    await expect(first.service.resendInvitation('org_1', 'invite_1', 'admin_1'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(first.tx.organizationInvitation.update).not.toHaveBeenCalled();
+    expect(first.emails.sendInvitationEmail).not.toHaveBeenCalled();
+
+    const second = setup(RoleKey.ADMIN);
+    second.tx.organizationInvitation.findFirst.mockResolvedValue({
+      id: 'invite_1', email: 'admin@example.test', role: RoleKey.ADMIN,
+    });
+    await expect(second.service.revokeInvitation('org_1', 'invite_1', 'admin_1'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(second.tx.organizationInvitation.delete).not.toHaveBeenCalled();
+  });
+
+  it('revokes an invitation within its organization and records the action', async () => {
+    const { tx, auditLogs, service } = setup();
+    await expect(service.revokeInvitation('org_1', 'invite_1', 'owner_1'))
+      .resolves.toEqual({ message: 'Davet iptal edildi.' });
+    expect(tx.organizationInvitation.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'invite_1', organizationId: 'org_1' },
+    }));
+    expect(tx.organizationInvitation.delete).toHaveBeenCalledWith({ where: { id: 'invite_1' } });
+    expect(auditLogs.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'INVITATION_REVOKED', entityId: 'invite_1',
+    }), tx);
   });
 
   it('does not let an admin invite another admin', async () => {
