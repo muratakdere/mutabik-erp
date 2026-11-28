@@ -15,17 +15,13 @@ export class OriginGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const origin = request.headers.origin;
 
-    if (!origin) {
-      return true;
-    }
-
     const allowedOrigins = this.configService
       .get<string>('FRONTEND_ORIGINS', '')
       .split(',')
       .map((value) => value.trim())
       .filter(Boolean);
 
-    if (!allowedOrigins.includes(origin)) {
+    if (!origin || !allowedOrigins.includes(origin)) {
       throw new ForbiddenException('Origin is not allowed.');
     }
 

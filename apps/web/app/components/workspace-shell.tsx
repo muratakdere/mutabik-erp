@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../providers';
 
 const navigationItems = [
+  { href: '/members', label: 'Kullanıcılar', icon: 'members' },
   { href: '/reports', label: 'Raporlar', icon: 'reports' },
   { href: '/dashboard', label: 'Genel bakış', icon: 'dashboard' },
   { href: '/products', label: 'Ürünler', icon: 'products' },
@@ -14,22 +15,27 @@ const navigationItems = [
   { href: '/sales-orders', label: 'Satış', icon: 'sales' },
   { href: '/purchase-orders', label: 'Satın alma', icon: 'purchases' },
   { href: '/warehouses', label: 'Depolar', icon: 'warehouses' },
-  { href: '/inventory', label: 'Stok ve depo', icon: 'inventory' },
+  { href: '/inventory', label: 'Stok yönetimi', icon: 'inventory' },
 ] as const;
 
-function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavigationLinks({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const pathname = usePathname();
+  const { organizations, activeOrganizationId } = useAuth();
+  const activeRole = organizations.find((organization) => organization.id === activeOrganizationId)?.role;
+  const visibleItems = navigationItems.filter(
+    (item) => item.href !== '/members' || activeRole === 'OWNER' || activeRole === 'ADMIN',
+  );
 
   return (
     <nav aria-label="Ana gezinme" className="space-y-1">
-      {navigationItems.map((item) => {
+      {visibleItems.map((item) => {
         const isActive =
           pathname === item.href || pathname.startsWith(`${item.href}/`);
 
         return (
           <Link
             aria-current={isActive ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+            className={`flex items-center rounded-xl py-2.5 text-sm font-medium transition ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'} ${
               isActive
                 ? 'bg-blue-50 text-blue-700'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -37,6 +43,7 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
             href={item.href}
             key={item.href}
             onClick={onNavigate}
+            title={collapsed ? item.label : undefined}
           >
             <svg
               aria-hidden="true"
@@ -54,6 +61,11 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
                   <rect height="11" rx="1.5" width="8" x="13" y="3" />
                   <rect height="7" rx="1.5" width="8" x="3" y="14" />
                   <rect height="7" rx="1.5" width="8" x="13" y="14" />
+                </>
+              ) : item.icon === 'members' ? (
+                <>
+                  <circle cx="9" cy="8" r="3" />
+                  <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 11a3 3 0 1 0 0-6M18 14a5 5 0 0 1 3 5v1" />
                 </>
               ) : item.icon === 'products' ? (
                 <>
@@ -96,7 +108,7 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
                 </>
               )}
             </svg>
-            <span>{item.label}</span>
+            <span className={collapsed ? 'sr-only' : undefined}>{item.label}</span>
           </Link>
         );
       })}
@@ -104,29 +116,45 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () => void; collapsed?: boolean; onToggle?: () => void }) {
   return (
     <>
-      <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white">
+      <div className={`flex h-16 items-center border-b border-slate-200 ${collapsed ? 'gap-1 px-1' : 'gap-3 px-5'}`}>
+        <div className={`flex shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white ${collapsed ? 'h-8 w-8' : 'h-9 w-9'}`} title={collapsed ? 'Mutabık' : undefined}>
           M
         </div>
-        <div>
+        {!collapsed ? <div className="min-w-0 flex-1">
           <p className="font-semibold tracking-tight text-slate-900">Mutabık</p>
           <p className="text-xs text-slate-500">İşletme yönetimi</p>
-        </div>
+        </div> : null}
+        {onToggle ? (
+          <button
+            aria-label={collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+            aria-expanded={!collapsed}
+            className={`flex shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100 ${collapsed ? 'h-6 w-6' : 'h-8 w-8'}`}
+            onClick={onToggle}
+            title={collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+            type="button"
+          >
+            <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+              <rect height="16" rx="2" width="18" x="3" y="4" />
+              <path d="M9 4v16" />
+              <path d={collapsed ? 'm13 9 3 3-3 3' : 'm17 9-3 3 3 3'} />
+            </svg>
+          </button>
+        ) : null}
       </div>
-      <div className="px-3 py-6">
-        <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+      <div className={collapsed ? 'px-2 py-6' : 'px-3 py-6'}>
+        {!collapsed ? <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
           Çalışma alanı
-        </p>
-        <NavigationLinks onNavigate={onNavigate} />
+        </p> : null}
+        <NavigationLinks collapsed={collapsed} onNavigate={onNavigate} />
       </div>
-      <div className="mt-auto border-t border-slate-200 p-4">
+      {!collapsed ? <div className="mt-auto border-t border-slate-200 p-4">
         <p className="text-xs leading-5 text-slate-500">
           Satış, satın alma ve stok süreçlerini tek yerde yönetin.
         </p>
-      </div>
+      </div> : null}
     </>
   );
 }
@@ -136,7 +164,46 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     useAuth();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [organizationError, setOrganizationError] = useState('');
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        setSidebarCollapsed(window.localStorage.getItem('mutabik:sidebar-collapsed') === 'true');
+      } catch {
+        // Browser storage may be disabled; the menu still works for this visit.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  function toggleSidebar() {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try {
+      window.localStorage.setItem('mutabik:sidebar-collapsed', String(next));
+    } catch {
+      // Keep the current menu choice even if it cannot be persisted.
+    }
+  }
+
+  useEffect(() => {
+    function closeOnOutsideClick(event: PointerEvent) {
+      if (!accountMenuRef.current?.contains(event.target as Node)) setAccountMenuOpen(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setAccountMenuOpen(false);
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isLoading && !user) router.replace('/login');
@@ -156,6 +223,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   }
 
   async function handleLogout() {
+    setAccountMenuOpen(false);
     try {
       await logout();
     } catch {
@@ -175,8 +243,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <Sidebar />
+      <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex ${sidebarCollapsed ? 'w-[72px]' : 'w-64'}`}>
+        <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
       </aside>
 
       {mobileMenuOpen ? (
@@ -217,11 +285,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   <path d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
               </button>
-              <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-500 sm:text-sm">
-                <span className="hidden sm:inline">Şirket</span>
+              <label className="flex min-w-0 items-center gap-3">
+                <span className="hidden text-right sm:block">
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Çalışma alanı</span>
+                  <span className="block text-xs font-medium text-slate-600">Aktif şirket</span>
+                </span>
                 <select
                   aria-label="Aktif şirket"
-                  className="max-w-[190px] truncate rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 sm:max-w-xs"
+                  className="min-w-0 max-w-[160px] truncate rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800 shadow-sm outline-none transition hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-[260px]"
                   onChange={(event) => void handleOrganizationChange(event.target.value)}
                   value={activeOrganizationId ?? ''}
                 >
@@ -235,20 +306,39 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               </label>
             </div>
 
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="hidden text-right sm:block">
-                <p className="text-sm font-medium text-slate-800">
-                  {user.firstName} {user.lastName}
-                </p>
-                <p className="text-xs text-slate-500">{user.email}</p>
-              </div>
+            <div className="relative shrink-0" ref={accountMenuRef}>
               <button
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                onClick={handleLogout}
+                aria-expanded={accountMenuOpen}
+                aria-controls="account-options"
+                aria-label="Hesap menüsünü aç"
+                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5 pr-2 text-left shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:gap-3 sm:pr-3"
+                onClick={() => setAccountMenuOpen((open) => !open)}
                 type="button"
               >
-                Çıkış
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-xs font-bold uppercase text-blue-700">
+                  {user.firstName.charAt(0)}{user.lastName.charAt(0)}
+                </span>
+                <span className="hidden max-w-36 truncate text-sm font-semibold text-slate-800 sm:block">
+                  {user.firstName} {user.lastName}
+                </span>
+                <svg aria-hidden="true" className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
               </button>
+              {accountMenuOpen ? (
+                <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-[min(18rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl" id="account-options">
+                  <div className="border-b border-slate-100 px-3 py-3">
+                    <p className="truncate text-sm font-semibold text-slate-900">{user.firstName} {user.lastName}</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">{user.email}</p>
+                  </div>
+                  <Link className="mt-1 block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900" href="/profile" onClick={() => setAccountMenuOpen(false)}>
+                    Profil ve güvenlik
+                  </Link>
+                  <button className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900" onClick={() => void handleLogout()} type="button">
+                    Çıkış yap
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
           {organizationError ? (

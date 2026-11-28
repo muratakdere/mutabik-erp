@@ -16,6 +16,12 @@ import { OriginGuard } from './origin.guard';
 import { CurrentUser } from './current-user.decorator';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
+import { VerificationTokenDto } from './dto/verification-token.dto';
+import { ResendVerificationDto } from './dto/resend-verification.dto';
+import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
+import { CompletePasswordResetDto } from './dto/complete-password-reset.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { AuthenticatedUser } from './types/authenticated-user.type';
 import { LoginResponse } from './types/login-response.type';
@@ -29,6 +35,48 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   register(@Body() dto: RegisterDto): Promise<RegisterResponse> {
     return this.authService.register(dto);
+  }
+
+  @Post('verify-email')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  verifyEmail(@Body() dto: VerifyEmailDto): Promise<{ message: string }> {
+    return this.authService.verifyEmail(dto);
+  }
+
+  @Post('registration-details')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  registrationDetails(@Body() dto: VerificationTokenDto) {
+    return this.authService.getRegistrationDetails(dto.token);
+  }
+
+  @Post('verification/resend')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  resendVerificationEmail(
+    @Body() dto: ResendVerificationDto,
+  ): Promise<{ message: string }> {
+    return this.authService.resendVerificationEmail(dto.email);
+  }
+
+  @Post('password-reset/request')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  requestPasswordReset(@Body() dto: RequestPasswordResetDto): Promise<{ message: string }> {
+    return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Post('password-reset/complete')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  completePasswordReset(@Body() dto: CompletePasswordResetDto): Promise<{ message: string; userId: string }> {
+    return this.authService.completePasswordReset(dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('change-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.changePassword(user.id, dto);
   }
 
   @Post('login')

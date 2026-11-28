@@ -4,11 +4,22 @@ import {
   removeSessionAndGetRefreshToken,
 } from '@/lib/session-store';
 import { SESSION_ABSOLUTE_TIMEOUT_SECONDS } from '@/lib/session-policy';
+import { getUpstreamOrigin } from '@/lib/upstream-origin';
 import { NextRequest, NextResponse } from 'next/server';
 
 const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:3000/api';
 const sessionCookieName = 'mutabik_session';
 const sessionMaxAgeSeconds = SESSION_ABSOLUTE_TIMEOUT_SECONDS;
+
+function loginErrorMessage(status: number, upstreamMessage?: string | string[]): string {
+  if (status === 401) return 'E-posta veya şifre hatalı.';
+  if (status === 403 && upstreamMessage === 'Verify your email before signing in.') {
+    return 'Giriş yapmadan önce e-posta adresini doğrulamalısın.';
+  }
+  if (status === 429) return 'Çok fazla giriş denemesi yaptın. Biraz sonra tekrar dene.';
+  if (status === 400) return 'E-posta ve şifre bilgilerini kontrol et.';
+  return 'Giriş şu anda tamamlanamadı. Biraz sonra tekrar dene.';
+}
 
 type LoginResponse = {
   accessToken: string;
@@ -67,7 +78,7 @@ async function revokeRefreshToken(refreshToken: string) {
   try {
     await fetch(`${apiUrl}/auth/logout`, {
       method: 'POST',
-      headers: { Cookie: `refresh_token=${refreshToken}` },
+      headers: { Cookie: `refresh_token=${refreshToken}`, Origin: getUpstreamOrigin() },
       cache: 'no-store',
       signal: AbortSignal.timeout(5_000),
     });
@@ -78,14 +89,14 @@ async function revokeRefreshToken(refreshToken: string) {
 
 export async function POST(request: NextRequest) {
   if (!isAllowedOrigin(request)) {
-    return NextResponse.json({ message: 'Origin is not allowed.' }, { status: 403 });
+    return NextResponse.json({ message: 'İsteğin kaynağına izin verilmiyor.' }, { status: 403 });
   }
 
   let credentials: { email?: unknown; password?: unknown };
   try {
     credentials = await request.json();
   } catch {
-    return NextResponse.json({ message: 'Invalid request body.' }, { status: 400 });
+    return NextResponse.json({ message: 'Giriş bilgileri geçersiz.' }, { status: 400 });
   }
 
   if (
@@ -93,7 +104,7 @@ export async function POST(request: NextRequest) {
     typeof credentials.password !== 'string'
   ) {
     return NextResponse.json(
-      { message: 'Email and password are required.' },
+      { message: 'E-posta ve şifre gerekli.' },
       { status: 400 },
     );
   }
@@ -108,7 +119,7 @@ export async function POST(request: NextRequest) {
     });
   } catch {
     return NextResponse.json(
-      { message: 'Authentication service is unavailable.' },
+      { message: 'Giriş servisine şu anda ulaşılamıyor.' },
       { status: 503 },
     );
   }
@@ -119,7 +130,7 @@ export async function POST(request: NextRequest) {
 
   if (!upstreamResponse.ok) {
     return NextResponse.json(
-      { message: responseBody?.message ?? 'Login failed.' },
+      { message: loginErrorMessage(upstreamResponse.status, responseBody?.message) },
       { status: upstreamResponse.status },
     );
   }
@@ -138,7 +149,7 @@ export async function POST(request: NextRequest) {
   ) {
     if (refreshToken) await revokeRefreshToken(refreshToken);
     return NextResponse.json(
-      { message: 'Authentication service returned an invalid response.' },
+      { message: 'Giriş yanıtı doğrulanamadı. Biraz sonra tekrar dene.' },
       { status: 502 },
     );
   }
@@ -162,7 +173,7 @@ export async function POST(request: NextRequest) {
     }
     await revokeRefreshToken(refreshToken);
     return NextResponse.json(
-      { message: 'Could not create a secure session.' },
+      { message: 'Güvenli oturum oluşturulamadı. Biraz sonra tekrar dene.' },
       { status: 503 },
     );
   }

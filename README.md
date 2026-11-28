@@ -115,6 +115,8 @@ These tests create unique session IDs and remove their own records. Session touc
 
 On a successful BFF login, a new opaque session ID is issued. If the request carries an older session cookie, that Redis session is removed atomically and its refresh token is sent for revocation. Failed logins keep the existing session. This applies to the cookie in the current browser; sessions on other devices remain separate.
 
+Cookie-backed API refresh and logout require an allowed `Origin` header, including on server-to-server BFF calls. The BFF sends the first origin from `BFF_ALLOWED_ORIGINS`; include that origin in the API `FRONTEND_ORIGINS` allowlist when configuring an environment. Requests with no origin are rejected for these endpoints.
+
 The PostgreSQL integration tests use a separate database. With Docker Compose running, create it once, then run these commands in PowerShell from the repository root:
 
 ```powershell
@@ -172,6 +174,16 @@ Start local infrastructure:
 docker compose up -d
 ```
 
+The local stack includes Mailpit for development email. API verification messages are captured rather than sent externally; view them at:
+
+```text
+http://localhost:8025
+```
+
+Open the verification message and click its link. Review the signup details, choose a password, and submit **Hesabı oluştur**. The user, organization, and initial `OWNER` membership are created only after this step succeeds. The token is kept in the URL fragment, stored hashed in PostgreSQL, expires after 24 hours, and can only be used once.  Existing accounts are grandfathered as verified by the migration, and the demo seed also marks demo users verified.
+
+For production, configure the API SMTP settings with AWS SES SMTP credentials through the deployment secrets manager. Use the SES endpoint for the chosen AWS Region, port 587 with STARTTLS, and a verified sender address. Never put production SMTP credentials in `.env.example` or commit them.
+
 Start the API with the local infrastructure:
 
 ```bash
@@ -216,13 +228,13 @@ Example body:
 ```json
 {
   "email": "founder@mutabik.test",
-  "password": "strong-password",
   "firstName": "Murat",
   "lastName": "Akdere",
-  "organizationName": "Mutabik Demo",
-  "organizationSlug": "mutabik-demo"
+  "organizationName": "Mutabik Demo"
 }
 ```
+
+The API generates the internal organization slug. Registration stores temporary signup details and a hash of a one-time verification token. The email owner chooses a password after opening the link; only then does the API create the verified user, organization, and initial `OWNER` membership in one transaction. Use the Next.js `/register` page for the complete local flow so the link uses the web application origin.
 Login endpoint:
 
 ```text
@@ -435,8 +447,10 @@ Implemented so far:
 - Health module
 - Unit test for health service
 - Docker Compose services for API, PostgreSQL, and Redis
+- Mailpit in Docker Compose for local email verification testing
 - Prisma database layer and initial identity schema
 - Initial register endpoint with user, organization, and owner membership creation
+- Email verification with single-use hashed tokens, 24-hour expiry, resend flow, and login enforcement
 - Login endpoint with a short-lived JWT access token and active memberships
 - JWT guard, current-user decorator, and protected `/auth/me` endpoint
 - Organization context guard and membership-scoped organization endpoints

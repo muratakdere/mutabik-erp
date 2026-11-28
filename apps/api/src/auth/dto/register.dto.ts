@@ -2,7 +2,6 @@ import { Transform, TransformFnParams } from 'class-transformer';
 import {
   IsEmail,
   IsString,
-  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -18,11 +17,6 @@ export class RegisterDto {
   @IsEmail()
   @MaxLength(255)
   email!: string;
-
-  @IsString()
-  @MinLength(8)
-  @MaxLength(128)
-  password!: string;
 
   @Transform(trim)
   @IsString()
@@ -41,11 +35,4 @@ export class RegisterDto {
   @MinLength(2)
   @MaxLength(120)
   organizationName!: string;
-
-  @Transform(trimLowercase)
-  @IsString()
-  @MinLength(3)
-  @MaxLength(80)
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  organizationSlug!: string;
 }

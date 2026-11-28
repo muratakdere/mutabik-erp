@@ -71,6 +71,23 @@ const REMOVE_SESSION_SCRIPT = `
   return serialized
 `;
 
+const DELETE_USER_SESSIONS_SCRIPT = `
+  local ids = redis.call('SMEMBERS', KEYS[1])
+  local removed = 0
+  for _, id in ipairs(ids) do
+    local key = ARGV[1] .. id
+    local serialized = redis.call('GET', key)
+    if serialized then
+      local decoded, record = pcall(cjson.decode, serialized)
+      if decoded and type(record) == 'table' and record.userId == ARGV[2] then
+        removed = removed + redis.call('DEL', key)
+      end
+    end
+  end
+  redis.call('DEL', KEYS[1])
+  return removed
+`;
+
 export type CreateSessionInput = SessionTokens & {
   userId: string;
   accessTokenExpiresAt: number;
@@ -166,6 +183,20 @@ export async function deleteSession(sessionId: string, userId: string) {
     .del(sessionKey(sessionId))
     .srem(userSessionsKey(userId), sessionId)
     .exec();
+}
+
+export async function deleteAllUserSessions(userId: string): Promise<number> {
+  const removed = await redis.eval(
+    DELETE_USER_SESSIONS_SCRIPT,
+    1,
+    userSessionsKey(userId),
+    SESSION_KEY_PREFIX,
+    userId,
+  );
+  if (typeof removed !== 'number') {
+    throw new Error('Unexpected Redis session revocation response.');
+  }
+  return removed;
 }
 
 export async function removeSessionAndGetRefreshToken(

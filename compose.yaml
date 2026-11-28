@@ -14,6 +14,12 @@ services:
       REDIS_URL: "redis://redis:6379"
       NODE_ENV: ${NODE_ENV:-development}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:3001}
+      EMAIL_SMTP_HOST: mailpit
+      EMAIL_SMTP_PORT: 1025
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Mutabık <no-reply@mutabik.local>}
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3001}
       PORT: ${API_PORT:-3000}
     ports:
       - "${API_PORT:-3000}:3000"
@@ -22,6 +28,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health >/dev/null 2>&1 || exit 1"]
       interval: 10s
@@ -60,6 +68,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    container_name: mutabik-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
   postgres_data:

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaService } from '../common/database/prisma.service';
 import { AuthService } from './auth.service';
+import { EmailService } from './email.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 
@@ -16,9 +17,9 @@ if (testDatabaseUrl && new URL(testDatabaseUrl).pathname !== '/mutabik_integrati
 const describeWithDatabase = testDatabaseUrl ? describe : describe.skip;
 
 describeWithDatabase('AuthService refresh token reuse (PostgreSQL)', () => {
-  const prisma = new PrismaClient({
-    datasources: { db: { url: testDatabaseUrl! } },
-  });
+  const prisma = new PrismaClient(
+    testDatabaseUrl ? { datasources: { db: { url: testDatabaseUrl } } } : undefined,
+  );
   const tokenService = new TokenService({
     get: () => 'integration-test-jwt-secret',
   } as unknown as ConfigService);
@@ -26,6 +27,7 @@ describeWithDatabase('AuthService refresh token reuse (PostgreSQL)', () => {
     prisma as PrismaService,
     {} as PasswordService,
     tokenService,
+    {} as EmailService,
   );
   const suffix = randomUUID();
   let userId: string | undefined;

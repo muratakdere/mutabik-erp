@@ -7,6 +7,7 @@ import {
   updateSessionTokens,
 } from '@/lib/session-store';
 import { ActiveSession } from '@/lib/session-store';
+import { getUpstreamOrigin } from '@/lib/upstream-origin';
 
 const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:3000/api';
 const REFRESH_BEFORE_EXPIRY_MS = 60_000;
@@ -63,7 +64,7 @@ export async function getAuthenticatedSession(
 
     const refreshResponse = await fetch(`${apiUrl}/auth/refresh`, {
       method: 'POST',
-      headers: { Cookie: `refresh_token=${session.refreshToken}` },
+      headers: { Cookie: `refresh_token=${session.refreshToken}`, Origin: getUpstreamOrigin() },
       cache: 'no-store',
       signal: AbortSignal.timeout(5_000),
     });
@@ -110,7 +111,7 @@ export async function getAuthenticatedSession(
       try {
         await fetch(`${apiUrl}/auth/logout`, {
           method: 'POST',
-          headers: { Cookie: `refresh_token=${nextRefreshToken}` },
+          headers: { Cookie: `refresh_token=${nextRefreshToken}`, Origin: getUpstreamOrigin() },
           cache: 'no-store',
         });
       } catch {

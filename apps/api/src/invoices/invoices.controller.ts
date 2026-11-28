@@ -15,7 +15,7 @@ export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
   @Post(':id/invoice')
-  @RequirePermissions(PERMISSIONS.SALES_APPROVE)
+  @RequirePermissions(PERMISSIONS.SALES_INVOICE_CREATE)
   @UseGuards(PermissionsGuard)
   createFromSalesOrder(
     @Param('id') salesOrderId: string,

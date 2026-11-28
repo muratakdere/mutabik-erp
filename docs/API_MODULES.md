@@ -119,7 +119,7 @@ Responsibilities:
 - Password hashing
 - Access token creation
 - Refresh token flow
-- Password reset, later
+- Password reset by email
 
 Should know about:
 
@@ -129,11 +129,17 @@ Should know about:
 
 Current first slice:
 
-- `POST /api/auth/register` creates a user, organization, and `OWNER` membership in one database transaction.
+- `POST /api/auth/register` stores a pending signup and sends a single-use, 24-hour email verification token; only the token's SHA-256 hash is stored. No user, organization, membership, or password is created at this stage.
+- `POST /api/auth/registration-details` returns pending signup fields only when the supplied token is valid and unexpired.
+- `POST /api/auth/verify-email` requires the valid token and the user's chosen password. It atomically claims the pending signup and creates the verified user, organization, and initial `OWNER` membership in one transaction.
+- `POST /api/auth/verification/resend` rotates a pending signup's token and returns the same generic message whether or not a pending signup exists.
+- `POST /api/auth/password-reset/request` stores a 30-minute token hash for an active verified user, rotates an earlier request, and sends a reset link. The response is the same for unknown addresses.
+- `POST /api/auth/password-reset/complete` atomically consumes the link, updates the password, increments the user's auth version, and revokes refresh tokens. The Next.js BFF clears the user's Redis sessions and omits the user id from the browser response. `/forgot-password` requests the link and `/reset-password` accepts the new password.
+- `POST /api/auth/change-password` requires a valid access token and the current password. It changes the hash, increments auth version, revokes refresh tokens, and invalidates pending reset links in one transaction. The BFF removes Redis sessions and the profile page asks the user to sign in again.
 - The response must not include `passwordHash` or raw credential data.
-- Login verifies the password, requires an active user, and returns active organization memberships.
-- Login returns a short-lived access token containing the user id as `sub`; organization context is selected separately.
-- JWT guard protects `/api/auth/me`, verifies the Bearer token, and places the authenticated user id on the request.
+- Login verifies the password and requires an active user with a verified email before returning active organization memberships.
+- Login returns a short-lived access token containing the user id as `sub` and the current `authVersion`; organization context is selected separately.
+- JWT guard protects `/api/auth/me` and other protected endpoints, verifies the Bearer token and current user auth version, then places the authenticated user id on the request. Password reset invalidates previously issued access tokens immediately.
 - `@CurrentUser()` reads the authenticated user context for the controller method.
 
 Should not own:
@@ -172,6 +178,12 @@ Current first slice:
 
 - `GET /api/organizations` lists active organizations available to the authenticated user.
 - `GET /api/organizations/context` requires `X-Organization-Id` and verifies active membership before attaching the organization context to the request.
+- `POST /api/organizations/invitations` requires `users.manage`. It stores one pending invitation per organization and normalized email, with a hashed token and seven-day expiry, then sends an email link.
+- `POST /api/organizations/invitations/details` returns the company name, invited email, and role for a valid, unexpired token; it does not expose whether an account exists.
+- OWNER may invite any role; ADMIN may invite roles other than OWNER and ADMIN. The API checks the inviter's active membership again inside the database transaction.
+- `POST /api/organizations/invitations/accept` lets an authenticated, verified user accept a valid invitation only when the account email matches the invited email. The token claim, membership creation, and audit event run in one transaction.
+- `POST /api/organizations/invitations/accept-new` lets a person without an account set their name and password. It consumes the token, creates a verified user and membership, clears any pending owner registration for the email, and writes an audit event in one transaction. Existing accounts must sign in and use `/accept`.
+- A pending invitation does not grant organization access. The web `/accept-invitation` page supports both existing and new accounts; BFF routes forward invitation creation, detail lookup, and both acceptance paths with Origin checks. The Users page contains the invitation form.
 
 The client-provided organization id is never trusted by itself; access is checked against the authenticated user membership.
 ### users
@@ -182,7 +194,7 @@ Responsibilities:
 
 - Current user profile
 - Organization user list
-- Invite user, later
+- Invitation acceptance and membership creation through the organization module
 - Update user status, later
 
 Should not own:

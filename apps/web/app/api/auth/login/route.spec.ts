@@ -68,6 +68,20 @@ describeWithRedis('BFF login session replacement (Redis database 15)', () => {
     const response = await POST(loginRequest(sessionId));
 
     expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ message: 'E-posta veya şifre hatalı.' });
+    expect(await getSession(sessionId)).not.toBeNull();
+  });
+
+  it('explains email verification in Turkish', async () => {
+    const { sessionId } = await oldSession();
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Verify your email before signing in.' }), { status: 403 }),
+    );
+
+    const response = await POST(loginRequest(sessionId));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ message: 'Giriş yapmadan önce e-posta adresini doğrulamalısın.' });
     expect(await getSession(sessionId)).not.toBeNull();
   });
 
@@ -85,7 +99,7 @@ describeWithRedis('BFF login session replacement (Redis database 15)', () => {
     expect((await getSession(newSessionId!))?.refreshToken).toBe('new-refresh-token');
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/auth/logout'),
-      expect.objectContaining({ headers: { Cookie: 'refresh_token=old-refresh-token' } }),
+      expect.objectContaining({ headers: { Cookie: 'refresh_token=old-refresh-token', Origin: 'http://localhost:3001' } }),
     );
   });
 
@@ -102,7 +116,7 @@ describeWithRedis('BFF login session replacement (Redis database 15)', () => {
     expect(await redis.smembers(`mutabik:user-sessions:${userId}`)).toEqual([previousSessionId]);
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/auth/logout'),
-      expect.objectContaining({ headers: { Cookie: 'refresh_token=new-refresh-token' } }),
+      expect.objectContaining({ headers: { Cookie: 'refresh_token=new-refresh-token', Origin: 'http://localhost:3001' } }),
     );
   });
 });

@@ -95,8 +95,14 @@ export class OrganizationsService {
       if (membership.role === RoleKey.OWNER && actorRole !== RoleKey.OWNER) {
         throw new ForbiddenException('Only an owner can change an owner role.');
       }
+      if (membership.role === RoleKey.ADMIN && actorRole !== RoleKey.OWNER) {
+        throw new ForbiddenException('Only an owner can change an admin role.');
+      }
       if (dto.role === RoleKey.OWNER && actorRole !== RoleKey.OWNER) {
         throw new ForbiddenException('Only an owner can assign the owner role.');
+      }
+      if (dto.role === RoleKey.ADMIN && actorRole !== RoleKey.OWNER) {
+        throw new ForbiddenException('Only an owner can assign the admin role.');
       }
 
       if (membership.role === RoleKey.OWNER && dto.role !== RoleKey.OWNER) {
@@ -164,6 +170,9 @@ export class OrganizationsService {
       }
       if (membership.role === RoleKey.OWNER && actorRole !== RoleKey.OWNER) {
         throw new ForbiddenException('Only an owner can change an owner status.');
+      }
+      if (membership.role === RoleKey.ADMIN && actorRole !== RoleKey.OWNER) {
+        throw new ForbiddenException('Only an owner can change an admin status.');
       }
 
       if (

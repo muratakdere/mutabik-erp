@@ -14,9 +14,9 @@ if (testDatabaseUrl && new URL(testDatabaseUrl).pathname !== '/mutabik_integrati
 const describeWithDatabase = testDatabaseUrl ? describe : describe.skip;
 
 describeWithDatabase('InventoryTransfersService (PostgreSQL)', () => {
-  const prisma = new PrismaClient({
-    datasources: { db: { url: testDatabaseUrl! } },
-  });
+  const prisma = new PrismaClient(
+    testDatabaseUrl ? { datasources: { db: { url: testDatabaseUrl } } } : undefined,
+  );
   const service = new InventoryTransfersService(
     prisma as PrismaService,
     new AuditLogsService(prisma as PrismaService),

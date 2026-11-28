@@ -25,22 +25,24 @@ async function main() {
   const passwordHash = await passwordService.hash(demoPassword);
   const owner = await prisma.user.upsert({
     where: { email: ownerEmail },
-    update: { firstName: 'Demo', lastName: 'Owner', passwordHash },
+    update: { firstName: 'Demo', lastName: 'Owner', passwordHash, emailVerifiedAt: new Date() },
     create: {
       email: ownerEmail,
       passwordHash,
       firstName: 'Demo',
       lastName: 'Owner',
+      emailVerifiedAt: new Date(),
     },
   });
   const viewer = await prisma.user.upsert({
     where: { email: viewerEmail },
-    update: { firstName: 'Demo', lastName: 'Viewer', passwordHash },
+    update: { firstName: 'Demo', lastName: 'Viewer', passwordHash, emailVerifiedAt: new Date() },
     create: {
       email: viewerEmail,
       passwordHash,
       firstName: 'Demo',
       lastName: 'Viewer',
+      emailVerifiedAt: new Date(),
     },
   });
 

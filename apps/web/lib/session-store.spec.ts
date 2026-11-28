@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { redis } from '@/lib/redis';
 import {
   createSession,
+  deleteAllUserSessions,
   deleteSession,
   getSession,
   updateActiveOrganization,
@@ -52,6 +53,23 @@ describeWithRedis('BFF session updates (Redis database 15)', () => {
     expect(current?.accessToken).toBe('access-new');
     expect(current?.refreshToken).toBe('refresh-new');
     expect(current?.activeOrganizationId).toBe('org-new');
+  });
+
+  it('removes every session for one user while preserving another user session', async () => {
+    const first = await createTestSession();
+    const second = await createSession({
+      userId: first.session.userId,
+      accessToken: 'access-two',
+      refreshToken: 'refresh-two',
+      accessTokenExpiresAt: Date.now() + 15 * 60 * 1000,
+    });
+    created.push({ sessionId: second.sessionId, userId: first.session.userId });
+    const other = await createTestSession();
+
+    expect(await deleteAllUserSessions(first.session.userId)).toBe(2);
+    expect(await getSession(first.sessionId)).toBeNull();
+    expect(await getSession(second.sessionId)).toBeNull();
+    expect(await getSession(other.sessionId)).not.toBeNull();
   });
 
   it('keeps the selected organization when an older refresh finishes later', async () => {

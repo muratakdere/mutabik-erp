@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../providers';
 
@@ -50,7 +51,7 @@ export default function LoginPage() {
               E-posta
             </label>
             <input
-              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               id="email"
               name="email"
               type="email"
@@ -62,11 +63,16 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="text-sm font-medium text-slate-700" htmlFor="password">
-              Şifre
-            </label>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-sm font-medium text-slate-700" htmlFor="password">
+                Şifre
+              </label>
+              <Link className="text-sm font-medium text-blue-700 hover:text-blue-800" href="/forgot-password">
+                Şifremi unuttum
+              </Link>
+            </div>
             <input
-              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               id="password"
               name="password"
               type="password"
@@ -87,10 +93,17 @@ export default function LoginPage() {
         </form>
 
         {error ? (
-          <p className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
             {error}
           </p>
         ) : null}
+
+        <p className="mt-7 border-t border-slate-200 pt-6 text-center text-sm text-slate-600">
+          Hesabın yok mu?{' '}
+          <Link className="font-semibold text-blue-700 hover:text-blue-800" href="/register">
+            Kayıt ol
+          </Link>
+        </p>
       </section>
     </main>
   );

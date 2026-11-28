@@ -1,4 +1,5 @@
 import { deleteSession, getSession } from '@/lib/session-store';
+import { getUpstreamOrigin } from '@/lib/upstream-origin';
 import { connection } from 'next/server';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
         try {
           const response = await fetch(`${apiUrl}/auth/logout`, {
             method: 'POST',
-            headers: { Cookie: `refresh_token=${session.refreshToken}` },
+            headers: { Cookie: `refresh_token=${session.refreshToken}`, Origin: getUpstreamOrigin() },
             cache: 'no-store',
             signal: AbortSignal.timeout(5_000),
           });

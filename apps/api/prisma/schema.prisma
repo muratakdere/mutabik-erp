@@ -81,19 +81,51 @@ enum RoleKey {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  email         String         @unique
-  passwordHash  String
-  firstName     String
-  lastName      String
-  status        UserStatus     @default(ACTIVE)
-  memberships   Membership[]
-  refreshTokens RefreshToken[]
-  auditLogs     AuditLog[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                 String              @id @default(cuid())
+  email              String              @unique
+  passwordHash       String
+  firstName          String
+  lastName           String
+  status             UserStatus          @default(ACTIVE)
+  emailVerifiedAt    DateTime?
+  authVersion        Int                 @default(0)
+  memberships        Membership[]
+  sentInvitations    OrganizationInvitation[] @relation("InvitationInviter")
+  refreshTokens      RefreshToken[]
+  passwordResetToken PasswordResetToken?
+  auditLogs          AuditLog[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@map("users")
+}
+
+model PendingRegistration {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  firstName        String
+  lastName         String
+  organizationName String
+  tokenHash        String   @unique
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([expiresAt])
+  @@map("pending_registrations")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 model Organization {
@@ -102,6 +134,7 @@ model Organization {
   slug               String              @unique
   status             OrganizationStatus  @default(ACTIVE)
   memberships        Membership[]
+  invitations        OrganizationInvitation[]
   products           Product[]
   warehouses         Warehouse[]
   inventoryBalances  InventoryBalance[]
@@ -157,6 +190,25 @@ model Membership {
   @@unique([organizationId, id])
   @@index([userId])
   @@map("memberships")
+}
+
+model OrganizationInvitation {
+  id              String       @id @default(cuid())
+  organizationId  String
+  email           String
+  role            RoleKey
+  tokenHash       String       @unique
+  expiresAt       DateTime
+  invitedByUserId String?
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy       User?        @relation("InvitationInviter", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([organizationId, email])
+  @@index([expiresAt])
+  @@index([invitedByUserId])
+  @@map("organization_invitations")
 }
 
 model RefreshToken {

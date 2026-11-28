@@ -460,7 +460,7 @@ export default function InventoryPage() {
             </p>
             <h1 className="mt-2 text-2xl font-bold text-slate-900">Stok yönetimi</h1>
             <p className="mt-1 text-sm text-slate-600">
-              Depo bakiyelerini ve stok hareketlerini tek yerden takip et.
+              Depo bakiyelerini ve stok hareketlerini takip et; depolar arası transfer ve stok düzeltmesi yap.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

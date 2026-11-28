@@ -31,12 +31,12 @@ describe('OriginGuard', () => {
     );
   });
 
-  it('allows requests without an origin header', () => {
+  it('rejects requests without an origin header', () => {
     const config = {
       get: jest.fn().mockReturnValue('http://localhost:3001'),
     } as unknown as ConfigService;
     const guard = new OriginGuard(config);
 
-    expect(guard.canActivate(createContext())).toBe(true);
+    expect(() => guard.canActivate(createContext())).toThrow(ForbiddenException);
   });
 });

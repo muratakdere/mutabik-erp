@@ -154,6 +154,75 @@ describe('OrganizationsService', () => {
     ).rejects.toThrow('at least one active owner');
   });
 
+  it('prevents an admin from assigning the admin role', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'org_1' }]),
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'membership_2',
+          userId: 'user_2',
+          role: RoleKey.VIEWER,
+          status: MembershipStatus.ACTIVE,
+        }),
+        update: jest.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    } as unknown as PrismaService;
+    const service = new OrganizationsService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.updateMemberRole(
+        'org_1',
+        'membership_2',
+        'admin_1',
+        RoleKey.ADMIN,
+        { role: RoleKey.ADMIN },
+      ),
+    ).rejects.toThrow('Only an owner can assign the admin role.');
+    expect(tx.membership.update).not.toHaveBeenCalled();
+  });
+
+  it('prevents an admin from changing or suspending another admin', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'org_1' }]),
+      membership: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'membership_2',
+          userId: 'user_2',
+          role: RoleKey.ADMIN,
+          status: MembershipStatus.ACTIVE,
+        }),
+        update: jest.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (callback) => callback(tx)),
+    } as unknown as PrismaService;
+    const service = new OrganizationsService(
+      prisma,
+      { create: jest.fn() } as unknown as AuditLogsService,
+    );
+
+    await expect(
+      service.updateMemberRole(
+        'org_1', 'membership_2', 'admin_1', RoleKey.ADMIN,
+        { role: RoleKey.VIEWER },
+      ),
+    ).rejects.toThrow('Only an owner can change an admin role.');
+    await expect(
+      service.updateMemberStatus(
+        'org_1', 'membership_2', 'admin_1', RoleKey.ADMIN,
+        { status: MembershipStatus.SUSPENDED },
+      ),
+    ).rejects.toThrow('Only an owner can change an admin status.');
+    expect(tx.membership.update).not.toHaveBeenCalled();
+  });
+
   it('suspends another member', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'org_1' }]),

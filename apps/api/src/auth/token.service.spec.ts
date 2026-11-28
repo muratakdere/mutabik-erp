@@ -17,6 +17,12 @@ describe('TokenService', () => {
     expect(firstToken).not.toBe(secondToken);
   });
 
+  it('includes the user auth version in access tokens', () => {
+    const service = new TokenService(configService);
+    const token = service.createAccessToken('user_1', 2);
+    expect(service.verifyAccessToken(token)).toEqual(expect.objectContaining({ sub: 'user_1', authVersion: 2 }));
+  });
+
   it('hashes a refresh token deterministically', () => {
     const service = new TokenService(configService);
 
@@ -26,5 +32,18 @@ describe('TokenService', () => {
     expect(firstHash).toHaveLength(64);
     expect(firstHash).toBe(secondHash);
     expect(firstHash).not.toBe('refresh-token');
+  });
+
+  it('creates high-entropy email verification tokens and stores only their hash', () => {
+    const service = new TokenService(configService);
+    const firstToken = service.createEmailVerificationToken();
+    const secondToken = service.createEmailVerificationToken();
+    const tokenHash = service.hashEmailVerificationToken(firstToken);
+
+    expect(firstToken).toHaveLength(43);
+    expect(secondToken).not.toBe(firstToken);
+    expect(tokenHash).toHaveLength(64);
+    expect(tokenHash).not.toBe(firstToken);
+    expect(service.hashEmailVerificationToken(firstToken)).toBe(tokenHash);
   });
 });

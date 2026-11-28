@@ -5,11 +5,12 @@ import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { OrganizationContextGuard } from './organization-context.guard';
 import { OrganizationsController } from './organizations.controller';
 import { OrganizationsService } from './organizations.service';
+import { OrganizationInvitationsService } from './organization-invitations.service';
 
 @Module({
   imports: [AuthModule, forwardRef(() => AuditLogsModule)],
   controllers: [OrganizationsController],
-  providers: [OrganizationContextGuard, OrganizationsService, PermissionsGuard],
+  providers: [OrganizationContextGuard, OrganizationsService, OrganizationInvitationsService, PermissionsGuard],
   exports: [OrganizationContextGuard],
 })
 export class OrganizationsModule {}
