@@ -1,12 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, INestApplication, NotFoundException, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import { PrismaClient, RoleKey } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { EmailService } from '../auth/email.service';
+import { PermissionsGuard } from '../auth/authorization/permissions.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PasswordService } from '../auth/password.service';
 import { TokenService } from '../auth/token.service';
 import { PrismaService } from '../common/database/prisma.service';
+import { OrganizationContextGuard } from './organization-context.guard';
 import { OrganizationInvitationsService } from './organization-invitations.service';
+import { OrganizationsController } from './organizations.controller';
+import { OrganizationsService } from './organizations.service';
 
 const testDatabaseUrl = process.env.INTEGRATION_TEST_DATABASE_URL;
 if (testDatabaseUrl && new URL(testDatabaseUrl).pathname !== '/mutabik_integration_test') {
@@ -27,6 +35,9 @@ describeWithDatabase('OrganizationInvitationsService isolation and roles (Postgr
     prisma as PrismaService, tokens, emails,
     new AuditLogsService(prisma as PrismaService), {} as PasswordService,
   );
+  const accessTokens = new TokenService({
+    get: (key: string) => key === 'JWT_SECRET' ? 'invitation-http-integration-secret' : undefined,
+  } as ConfigService);
   const suffix = randomUUID();
   const organizationIds: string[] = [];
   const userIds: string[] = [];
@@ -34,10 +45,23 @@ describeWithDatabase('OrganizationInvitationsService isolation and roles (Postgr
   let organizationB: string;
   let ownerA: string;
   let adminA: string;
+  let viewerA: string;
   let foreignInvitationId: string;
   let ownerInvitationId: string;
   let adminInvitationId: string;
   let ordinaryInvitationId: string;
+  let app: INestApplication | undefined;
+  let apiUrl: string;
+
+  async function request(method: string, path: string, userId?: string, organizationId?: string) {
+    return fetch(`${apiUrl}/api/organizations/invitations${path}`, {
+      method,
+      headers: {
+        ...(userId ? { Authorization: `Bearer ${accessTokens.createAccessToken(userId, 0)}` } : {}),
+        ...(organizationId ? { 'X-Organization-Id': organizationId } : {}),
+      },
+    });
+  }
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -49,18 +73,25 @@ describeWithDatabase('OrganizationInvitationsService isolation and roles (Postgr
     organizationB = b.id;
     organizationIds.push(a.id, b.id);
 
-    const [owner, admin] = await Promise.all([
+    const [owner, admin, viewer] = await Promise.all([
       prisma.user.create({ data: { email: `invite-owner-${suffix}@example.invalid`,
-        firstName: 'Owner', lastName: 'A', passwordHash: 'unused-in-integration-test' } }),
+        firstName: 'Owner', lastName: 'A', passwordHash: 'unused-in-integration-test',
+        emailVerifiedAt: new Date() } }),
       prisma.user.create({ data: { email: `invite-admin-${suffix}@example.invalid`,
-        firstName: 'Admin', lastName: 'A', passwordHash: 'unused-in-integration-test' } }),
+        firstName: 'Admin', lastName: 'A', passwordHash: 'unused-in-integration-test',
+        emailVerifiedAt: new Date() } }),
+      prisma.user.create({ data: { email: `invite-viewer-${suffix}@example.invalid`,
+        firstName: 'Viewer', lastName: 'A', passwordHash: 'unused-in-integration-test',
+        emailVerifiedAt: new Date() } }),
     ]);
     ownerA = owner.id;
     adminA = admin.id;
-    userIds.push(owner.id, admin.id);
+    viewerA = viewer.id;
+    userIds.push(owner.id, admin.id, viewer.id);
     await prisma.membership.createMany({ data: [
       { organizationId: organizationA, userId: ownerA, role: RoleKey.OWNER },
       { organizationId: organizationA, userId: adminA, role: RoleKey.ADMIN },
+      { organizationId: organizationA, userId: viewerA, role: RoleKey.VIEWER },
     ] });
 
     const [foreign, ownerInvite, adminInvite, ordinary] = await Promise.all([
@@ -81,10 +112,28 @@ describeWithDatabase('OrganizationInvitationsService isolation and roles (Postgr
     ownerInvitationId = ownerInvite.id;
     adminInvitationId = adminInvite.id;
     ordinaryInvitationId = ordinary.id;
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [OrganizationsController],
+      providers: [
+        Reflector,
+        { provide: PrismaService, useValue: prisma },
+        { provide: TokenService, useValue: accessTokens },
+        { provide: OrganizationsService, useValue: {} },
+        { provide: OrganizationInvitationsService, useValue: service },
+        JwtAuthGuard, OrganizationContextGuard, PermissionsGuard,
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(new ValidationPipe({ forbidNonWhitelisted: true, transform: true, whitelist: true }));
+    await app.listen(0, '127.0.0.1');
+    apiUrl = await app.getUrl();
   }, 30_000);
 
   afterAll(async () => {
     try {
+      await app?.close();
       if (organizationIds.length) {
         await prisma.auditLog.deleteMany({ where: { organizationId: { in: organizationIds } } });
         await prisma.organization.deleteMany({ where: { id: { in: organizationIds } } });
@@ -102,6 +151,29 @@ describeWithDatabase('OrganizationInvitationsService isolation and roles (Postgr
       expect.arrayContaining([ownerInvitationId, adminInvitationId, ordinaryInvitationId]),
     );
     expect(result.data.map((invitation) => invitation.id)).not.toContain(foreignInvitationId);
+  });
+
+  it('enforces JWT, company membership and users.manage on the real GET endpoint', async () => {
+    expect((await request('GET', '', undefined, organizationA)).status).toBe(401);
+    expect((await request('GET', '', viewerA, organizationA)).status).toBe(403);
+    expect((await request('GET', '', ownerA, organizationB)).status).toBe(403);
+    const response = await request('GET', '', ownerA, organizationA);
+    expect(response.status).toBe(200);
+    const body = await response.json() as { data: Array<{ id: string }> };
+    expect(body.data.map((invitation) => invitation.id)).not.toContain(foreignInvitationId);
+  });
+
+  it('returns 403 when ADMIN tries privileged invitation actions over HTTP', async () => {
+    expect((await request('POST', `/${ownerInvitationId}/resend`, adminA, organizationA)).status).toBe(403);
+    expect((await request('DELETE', `/${adminInvitationId}`, adminA, organizationA)).status).toBe(403);
+    expect(await prisma.organizationInvitation.findUnique({ where: { id: ownerInvitationId } })).not.toBeNull();
+    expect(await prisma.organizationInvitation.findUnique({ where: { id: adminInvitationId } })).not.toBeNull();
+  });
+
+  it('does not expose another company invitation through HTTP action URLs', async () => {
+    expect((await request('POST', `/${foreignInvitationId}/resend`, ownerA, organizationA)).status).toBe(404);
+    expect((await request('DELETE', `/${foreignInvitationId}`, ownerA, organizationA)).status).toBe(404);
+    expect(await prisma.organizationInvitation.findUnique({ where: { id: foreignInvitationId } })).not.toBeNull();
   });
 
   it('cannot resend or revoke another company invitation, even using its known ID', async () => {

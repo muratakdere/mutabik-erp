@@ -134,7 +134,7 @@ docker run --rm --network mutabik-erp_default --env INTEGRATION_TEST_DATABASE_UR
 Remove-Item Env:INTEGRATION_TEST_DATABASE_URL
 ```
 
-`createdb` is needed only the first time; an "already exists" message on later runs is harmless. The test refuses to run against any database other than `mutabik_integration_test` and removes its own records afterward. Regular API tests skip it when `INTEGRATION_TEST_DATABASE_URL` is unset.
+`createdb` is needed only the first time; an "already exists" message on later runs is harmless. The test refuses to run against any database other than `mutabik_integration_test` and removes its own records afterward. Regular API tests skip it when `INTEGRATION_TEST_DATABASE_URL` is unset. The invitation suite also sends HTTP requests through the real JWT, organization context, and permission guards, checking `401`, `403`, and cross-organization `404` responses.
 
 Validate the Prisma schema:
 
