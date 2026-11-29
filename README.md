@@ -78,9 +78,9 @@ docs/       Planning and architecture documents
 
 ## Continuous Integration
 
-GitHub Actions runs `.github/workflows/ci.yml` for pushes to `main` and pull requests. The quality job installs dependencies with `npm ci`, generates the Prisma client, runs API and web tests, lints the web app, and builds both applications. Its placeholder `DATABASE_URL` is used only for Prisma Client generation.
+GitHub Actions runs `.github/workflows/ci.yml` for pushes to `main` and pull requests. The quality job starts a disposable Redis 7 service, installs dependencies with `npm ci`, generates the Prisma client, runs API and web tests, lints the web app, and builds both applications. It sets `REDIS_TEST_URL` only for web tests, which use Redis database 15. Its placeholder `DATABASE_URL` is used only for Prisma Client generation.
 
-The PostgreSQL integration job starts a disposable PostgreSQL 16 service, applies committed migrations to `mutabik_integration_test`, and runs the API integration suites against it. These suites cover stock transfer concurrency, refresh token reuse, membership changes, and invitation authorization/isolation. The Redis integration suites still require `REDIS_TEST_URL` and are skipped in CI until a Redis service is added.
+The PostgreSQL integration job starts a disposable PostgreSQL 16 service, applies committed migrations to `mutabik_integration_test`, and runs the API integration suites against it. These suites cover stock transfer concurrency, refresh token reuse, membership changes, and invitation authorization/isolation.
 
 ## Local Development
 
