@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Tests, lint and builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate --schema apps/api/prisma/schema.prisma
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/mutabik_ci
+
+      - name: Test API (without database integration suites)
+        run: npm test -w @mutabik/api -- --runInBand
+
+      - name: Build API
+        run: npm run build -w @mutabik/api
+
+      - name: Test web (without Redis integration suites)
+        run: npm test -w web
+
+      - name: Lint web
+        run: npm run lint -w web
+
+      - name: Build web
+        run: npm run build -w web
