@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { formatInventoryReason } from '@/lib/inventory-reason';
 import { useAuth } from '../../providers';
 import { TransferAction } from './transfer-action';
 
@@ -389,7 +390,7 @@ export default function InventoryPage() {
         csvCell(movement.quantity),
         csvCell(movement.onHandDelta),
         csvCell(movement.reservedDelta),
-        csvCell(movement.reason ?? '', true),
+        csvCell(formatInventoryReason(movement.reason) ?? '', true),
         csvCell(movement.referenceType ?? '', true),
         csvCell(movement.referenceId ?? '', true),
       ].join(','));
@@ -940,7 +941,7 @@ export default function InventoryPage() {
                             <td className="py-3 pr-4 text-slate-700">{formatQuantity(movement.quantity)}</td>
                             <td className="py-3 pr-4 text-slate-700">{formatQuantity(movement.onHandDelta)}</td>
                             <td className="py-3 pr-4 text-slate-700">{formatQuantity(movement.reservedDelta)}</td>
-                            <td className="py-3 text-slate-700">{movement.reason ?? '—'}</td>
+                            <td className="py-3 text-slate-700">{formatInventoryReason(movement.reason) ?? '—'}</td>
                           </tr>
                         ))}
                       </tbody>

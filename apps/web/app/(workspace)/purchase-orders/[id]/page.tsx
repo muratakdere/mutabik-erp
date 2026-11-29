@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { OrderWorkflow } from '@/app/components/order-workflow';
 import { useAuth } from '../../../providers';
 
 type PurchaseOrderStatus =
@@ -316,146 +317,20 @@ function OrderDetails({
           <span className={`rounded-full px-3 py-1.5 text-sm font-medium ${statusStyles[order.status]}`}>
             {statusLabels[order.status]}
           </span>
+          <div className="sm:text-right">
+            <p className="text-xs text-slate-500">Sipariş toplamı</p>
+            <p className="text-xl font-bold text-slate-900">{money.format(Number(order.grandTotal))}</p>
+          </div>
+          <a className="text-sm font-medium text-blue-700 hover:underline" href="#order-actions">İşlemlere git ↓</a>
         </div>
       </header>
 
-      <WorkflowProgress order={order} />
-
-      {order.status === 'DRAFT' ? (
-        <section aria-label="Sıradaki işlem: sipariş onayı" className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Sıradaki işlem · Onay</p>
-          <h2 className="mt-1 font-semibold text-blue-950">Sipariş onay bekliyor</h2>
-          <p className="mt-1 text-sm text-blue-900">Onay, sipariş durumunu değiştirir. Fiziksel stok mal kabul yapıldığında artar.</p>
-          {actionError ? <p className="mt-3 text-sm text-red-700" role="alert">{actionError}</p> : null}
-          {!isConfirmingApproval ? (
-            <button
-              className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-              onClick={() => { setActionError(''); setIsConfirmingApproval(true); }}
-              type="button"
-            >
-              Siparişi onayla
-            </button>
-          ) : (
-            <div className="mt-4 rounded-xl border border-blue-200 bg-white p-4">
-              <p className="text-sm font-semibold text-blue-950">{order.orderNumber} siparişini onaylamak üzeresin.</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={isApproving} onClick={() => void approveOrder()} type="button">
-                  {isApproving ? 'Onaylanıyor...' : 'Evet, onayla'}
-                </button>
-                <button className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-100" disabled={isApproving} onClick={() => setIsConfirmingApproval(false)} type="button">
-                  Vazgeç
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {(order.status === 'APPROVED' || order.status === 'PARTIALLY_RECEIVED') ? (
-        <div className="mt-4">
-          <GoodsReceiptForm order={order} onCompleted={onOrderUpdated} />
-        </div>
-      ) : null}
-
-      {order.status === 'PARTIALLY_RECEIVED' || order.status === 'RECEIVED' ? (
-        <section aria-label="Tedarikçi iadesi" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Stok sonrası işlem</p>
-          <h2 className="mt-1 font-semibold text-rose-950">Tedarikçiye iade kaydet</h2>
-          <p className="mt-1 text-sm text-rose-900">Yalnızca teslim alınmış miktar iade edilebilir. İade edilen stok bu siparişin deposundan düşer; fatura tutarı değişmez.</p>
-          {returnError ? <p className="mt-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
-          {!hasReturnableItems ? (
-            <p className="mt-4 text-sm text-rose-900">Teslim alınan miktarın tamamı tedarikçiye iade edilmiş.</p>
-          ) : !isConfirmingReturn ? (
-            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">İade başlat</button>
-          ) : (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-white p-4">
-              <div className="space-y-3">
-                {order.items.map((item) => {
-                  const remaining = Math.max(0, Math.round(Number(item.receivedQuantity) * 1000) - (returnedByPurchaseItem.get(item.id) ?? 0)) / 1000;
-                  if (remaining <= 0) return null;
-                  return <div className="grid gap-2 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
-                    <label className="text-slate-800" htmlFor={`supplier-return-quantity-${item.id}`}>{item.productName} · teslim alınan kalan {quantityFormat.format(remaining)} {item.unit}</label>
-                    <input id={`supplier-return-quantity-${item.id}`} aria-label={`${item.productName} tedarikçi iade miktarı`} className="block h-10 w-full min-w-0 appearance-auto rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900 shadow-sm" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.id] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.id]: event.target.value }))} />
-                  </div>;
-                })}
-              </div>
-              <label className="mt-4 block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
-                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
-              </label>
-              <p className="mt-3 text-xs text-rose-800">Stok hareketi ve denetim kaydı iade kaydıyla aynı işlemde oluşturulur. Bu işlem için inventory.adjust izni gerekir.</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" disabled={isCreatingReturn} onClick={() => void createSupplierReturn()} type="button">{isCreatingReturn ? 'İade kaydediliyor...' : 'İadeyi kaydet'}</button>
-                <button className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-950 hover:bg-rose-100" disabled={isCreatingReturn} onClick={() => setIsConfirmingReturn(false)} type="button">Vazgeç</button>
-              </div>
-            </div>
-          )}
-          {order.supplierReturns?.length ? (
-            <div className="mt-4 border-t border-rose-200 pt-3">
-              <button aria-controls="supplier-return-history" aria-expanded={isReturnHistoryExpanded} className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-rose-950 hover:text-rose-700" onClick={() => setIsReturnHistoryExpanded((expanded) => !expanded)} type="button">
-                <span>İade geçmişi · {order.supplierReturns.length} kayıt</span>
-                <span className="text-xs font-medium text-rose-700">{isReturnHistoryExpanded ? 'Gizle' : 'Ayrıntıları göster'}</span>
-              </button>
-              <div id="supplier-return-history">
-                {isReturnHistoryExpanded ? <ul className="mt-3 space-y-2">
-                  {order.supplierReturns.map((supplierReturn) => (
-                    <li className="rounded-lg border border-rose-100 bg-white/70 px-3 py-2 text-sm text-rose-950" key={supplierReturn.id}>
-                      <p className="font-medium">{supplierReturn.returnNumber} · {new Date(supplierReturn.createdAt).toLocaleDateString('tr-TR')}</p>
-                      <ul className="mt-1 space-y-1 text-xs text-rose-800">
-                        {supplierReturn.items.map((returnItem) => {
-                          const orderItem = order.items.find((item) => item.id === returnItem.purchaseOrderItemId);
-                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'}: {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
-                        })}
-                      </ul>
-                      {supplierReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {supplierReturn.reason}</p> : null}
-                    </li>
-                  ))}
-                </ul> : null}
-              </div>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {order.supplierInvoice ? (
-        <section aria-label="Tedarikçi faturası" className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Süreç tamamlandı · Fatura</p>
-          <h2 className="mt-1 font-semibold text-emerald-950">Tedarikçi faturası kaydedildi</h2>
-          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-            <div><dt className="text-emerald-800">Mutabık fatura no</dt><dd className="font-medium text-emerald-950">{order.supplierInvoice.invoiceNumber}</dd></div>
-            <div><dt className="text-emerald-800">Tedarikçi fatura no</dt><dd className="font-medium text-emerald-950">{order.supplierInvoice.supplierInvoiceNumber || 'Belirtilmedi'}</dd></div>
-            <div><dt className="text-emerald-800">Durum</dt><dd className="font-medium text-emerald-950">Düzenlendi</dd></div>
-            <div><dt className="text-emerald-800">Tutar</dt><dd className="font-medium text-emerald-950">{money.format(Number(order.supplierInvoice.grandTotal))}</dd></div>
-          </dl>
-          <p className="mt-3 text-xs text-emerald-800">Bu kayıt sipariş tutarlarını belgeleyip fatura takibi sağlar; stok hareketi oluşturmaz.</p>
-        </section>
-      ) : order.status === 'RECEIVED' ? (
-        <section aria-label="Sıradaki işlem: tedarikçi faturası" className="mt-4 rounded-2xl border border-violet-200 bg-violet-50/50 p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Sıradaki işlem · Fatura</p>
-          <h2 className="mt-1 font-semibold text-slate-900">Tedarikçi faturası kaydet</h2>
-          <p className="mt-1 text-sm text-slate-600">Sipariş tamamen teslim alındı. Tutarlar siparişten alınır; bu işlem stoğu değiştirmez.</p>
-          {!isConfirmingInvoice ? (
-            <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); setInvoiceError(''); setIsConfirmingInvoice(true); }}>
-              <label className="min-w-64 flex-1 text-sm font-medium text-slate-700">
-                Tedarikçinin fatura numarası <span className="font-normal text-slate-500">(isteğe bağlı)</span>
-                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100" maxLength={80} onChange={(event) => setSupplierInvoiceNumber(event.target.value)} value={supplierInvoiceNumber} />
-              </label>
-              <button className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800" type="submit">Fatura kaydını hazırla</button>
-            </form>
-          ) : (
-            <div className="mt-4 rounded-xl bg-violet-100 p-4">
-              <p className="text-sm font-semibold text-violet-950">{order.orderNumber} için {money.format(Number(order.grandTotal))} tutarında bir fatura kaydı oluşturulacak.</p>
-              <p className="mt-1 text-sm text-violet-900">Bu siparişe ikinci fatura bağlanamaz. Devam edilsin mi?</p>
-              {invoiceError ? <p className="mt-3 text-sm text-red-700" role="alert">{invoiceError}</p> : null}
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50" disabled={isCreatingInvoice} onClick={() => void createSupplierInvoice()} type="button">
-                  {isCreatingInvoice ? 'Fatura oluşturuluyor...' : 'Evet, fatura kaydını oluştur'}
-                </button>
-                <button className="rounded-lg border border-violet-300 bg-white px-4 py-2 text-sm font-semibold text-violet-950 hover:bg-violet-100" disabled={isCreatingInvoice} onClick={() => setIsConfirmingInvoice(false)} type="button">Vazgeç</button>
-              </div>
-            </div>
-          )}
-        </section>
-      ) : null}
+      <OrderWorkflow
+        title="Satın alma süreci"
+        steps={['Taslak', 'Onay', 'Mal kabul', 'Fatura']}
+        activeStep={order.supplierInvoice ? 4 : order.status === 'DRAFT' ? 0 : order.status === 'APPROVED' ? 1 : order.status === 'PARTIALLY_RECEIVED' ? 2 : 3}
+        cancelled={order.status === 'CANCELLED'}
+      />
 
       <section aria-label="Sipariş tarafları" className="mt-5 grid gap-4 md:grid-cols-2">
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -523,68 +398,152 @@ function OrderDetails({
           </dl>
         </article>
       </section>
-    </>
-  );
-}
-
-function WorkflowProgress({ order }: { order: PurchaseOrderDetail }) {
-  const steps = ['Taslak', 'Onay', 'Mal kabul', 'Fatura'];
-
-  if (order.status === 'CANCELLED') {
-    return (
-      <section aria-label="Satın alma süreci" className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-semibold text-slate-900">Satın alma süreci</h2>
-        <p className="mt-2 text-sm text-slate-600">Bu sipariş iptal edildi; sonraki işlem adımları kapalı.</p>
-      </section>
-    );
-  }
-
-  const activeStep = order.supplierInvoice
-    ? steps.length
-    : order.status === 'DRAFT'
-      ? 0
-      : order.status === 'APPROVED'
-        ? 1
-        : order.status === 'PARTIALLY_RECEIVED'
-          ? 2
-          : 3;
-
-  return (
-    <section aria-label="Satın alma süreci" className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">Satın alma süreci</h2>
-        <p aria-live="polite" className="text-xs font-medium text-slate-500">
-          {order.supplierInvoice ? 'Süreç tamamlandı' : `Sıradaki: ${steps[activeStep]}`}
-        </p>
+      <div className="mt-8 scroll-mt-6 border-t border-slate-200 pt-6" id="order-actions">
+        <h2 className="text-lg font-semibold text-slate-900">İşlemler ve kayıtlar</h2>
+        <p className="mt-1 text-sm text-slate-600">Siparişin durumuna göre kullanılabilen işlemler burada görünür.</p>
+        {order.status === 'CANCELLED' ? <p className="mt-4 text-sm text-slate-600">İptal edilen siparişte yeni işlem yapılamaz.</p> : null}
       </div>
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        {steps.map((step, index) => {
-          const isComplete = index < activeStep;
-          const isCurrent = index === activeStep;
-          return (
-            <li
-              aria-current={isCurrent ? 'step' : undefined}
-              className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
-                isComplete
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : isCurrent
-                    ? 'border-blue-300 bg-blue-50 font-semibold text-blue-900 ring-1 ring-blue-100'
-                    : 'border-slate-200 bg-slate-50 text-slate-500'
-              }`}
-              key={step}
+      {order.status === 'DRAFT' ? (
+        <section aria-label="Sıradaki işlem: sipariş onayı" className="mt-4 rounded-2xl border border-blue-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Sıradaki işlem · Onay</p>
+          <h3 className="mt-1 font-semibold text-slate-900">Sipariş onay bekliyor</h3>
+          <p className="mt-1 text-sm text-slate-600">Onay, sipariş durumunu değiştirir. Fiziksel stok mal kabul yapıldığında artar.</p>
+          {actionError ? <p className="mt-3 text-sm text-red-700" role="alert">{actionError}</p> : null}
+          {!isConfirmingApproval ? (
+            <button
+              className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+              onClick={() => { setActionError(''); setIsConfirmingApproval(true); }}
+              type="button"
             >
-              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                isComplete ? 'bg-emerald-600 text-white' : isCurrent ? 'bg-blue-700 text-white' : 'bg-slate-200 text-slate-600'
-              }`}>
-                {isComplete ? '✓' : index + 1}
-              </span>
-              <span>{step}</span>
-              {isCurrent ? <span className="sr-only">, sıradaki adım</span> : null}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+              Siparişi onayla
+            </button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-blue-200 bg-white p-4">
+              <p className="text-sm font-semibold text-blue-950">{order.orderNumber} siparişini onaylamak üzeresin.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={isApproving} onClick={() => void approveOrder()} type="button">
+                  {isApproving ? 'Onaylanıyor...' : 'Evet, onayla'}
+                </button>
+                <button className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-100" disabled={isApproving} onClick={() => setIsConfirmingApproval(false)} type="button">
+                  Vazgeç
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {(order.status === 'APPROVED' || order.status === 'PARTIALLY_RECEIVED') ? (
+        <div className="mt-4">
+          <GoodsReceiptForm order={order} onCompleted={onOrderUpdated} />
+        </div>
+      ) : null}
+
+      {order.supplierInvoice ? (
+        <section aria-label="Tedarikçi faturası" className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Fatura kaydı</p>
+          <h3 className="mt-1 font-semibold text-slate-900">Tedarikçi faturası kaydedildi</h3>
+          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-slate-500">Mutabık fatura no</dt><dd className="font-medium text-slate-900">{order.supplierInvoice.invoiceNumber}</dd></div>
+            <div><dt className="text-slate-500">Tedarikçi fatura no</dt><dd className="font-medium text-slate-900">{order.supplierInvoice.supplierInvoiceNumber || 'Belirtilmedi'}</dd></div>
+            <div><dt className="text-slate-500">Durum</dt><dd className="font-medium text-slate-900">Düzenlendi</dd></div>
+            <div><dt className="text-slate-500">Tutar</dt><dd className="font-medium text-slate-900">{money.format(Number(order.supplierInvoice.grandTotal))}</dd></div>
+          </dl>
+          <p className="mt-3 text-xs text-slate-500">Bu kayıt sipariş tutarlarını belgeleyip fatura takibi sağlar; stok hareketi oluşturmaz.</p>
+        </section>
+      ) : order.status === 'RECEIVED' ? (
+        <section aria-label="Sıradaki işlem: tedarikçi faturası" className="mt-4 rounded-2xl border border-blue-200 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Sıradaki işlem · Fatura</p>
+          <h2 className="mt-1 font-semibold text-slate-900">Tedarikçi faturası kaydet</h2>
+          <p className="mt-1 text-sm text-slate-600">Sipariş tamamen teslim alındı. Tutarlar siparişten alınır; bu işlem stoğu değiştirmez.</p>
+          {!isConfirmingInvoice ? (
+            <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); setInvoiceError(''); setIsConfirmingInvoice(true); }}>
+              <label className="min-w-64 flex-1 text-sm font-medium text-slate-700">
+                Tedarikçinin fatura numarası <span className="font-normal text-slate-500">(isteğe bağlı)</span>
+                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" maxLength={80} onChange={(event) => setSupplierInvoiceNumber(event.target.value)} value={supplierInvoiceNumber} />
+              </label>
+              <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800" type="submit">Fatura kaydını hazırla</button>
+            </form>
+          ) : (
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-semibold text-slate-900">{order.orderNumber} için {money.format(Number(order.grandTotal))} tutarında bir fatura kaydı oluşturulacak.</p>
+              <p className="mt-1 text-sm text-slate-600">Bu siparişe ikinci fatura bağlanamaz. Devam edilsin mi?</p>
+              {invoiceError ? <p className="mt-3 text-sm text-red-700" role="alert">{invoiceError}</p> : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={isCreatingInvoice} onClick={() => void createSupplierInvoice()} type="button">
+                  {isCreatingInvoice ? 'Fatura oluşturuluyor...' : 'Evet, fatura kaydını oluştur'}
+                </button>
+                <button className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={isCreatingInvoice} onClick={() => setIsConfirmingInvoice(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {order.status === 'PARTIALLY_RECEIVED' || order.status === 'RECEIVED' ? (
+        <details className="group mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
+            <span>Tedarikçiye iade</span>
+            <span className="flex items-center gap-2 text-xs font-medium text-slate-500">{order.supplierReturns?.length ?? 0} kayıt <span aria-hidden="true" className="text-lg leading-none group-open:rotate-180">⌄</span></span>
+          </summary>
+          <div className="mt-4 border-t border-slate-100 pt-4">
+          <p className="text-sm text-slate-600">Yalnızca teslim alınmış miktar iade edilebilir. İade edilen stok bu siparişin deposundan düşer; fatura tutarı değişmez.</p>
+          {returnError ? <p className="mt-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
+          {!hasReturnableItems ? (
+            <p className="mt-4 text-sm text-slate-600">Teslim alınan miktarın tamamı tedarikçiye iade edilmiş.</p>
+          ) : !isConfirmingReturn ? (
+            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">İade başlat</button>
+          ) : (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-white p-4">
+              <div className="space-y-3">
+                {order.items.map((item) => {
+                  const remaining = Math.max(0, Math.round(Number(item.receivedQuantity) * 1000) - (returnedByPurchaseItem.get(item.id) ?? 0)) / 1000;
+                  if (remaining <= 0) return null;
+                  return <div className="grid gap-2 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
+                    <label className="text-slate-800" htmlFor={`supplier-return-quantity-${item.id}`}>{item.productName} · teslim alınan kalan {quantityFormat.format(remaining)} {item.unit}</label>
+                    <input id={`supplier-return-quantity-${item.id}`} aria-label={`${item.productName} tedarikçi iade miktarı`} className="block h-10 w-full min-w-0 appearance-auto rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900 shadow-sm" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.id] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.id]: event.target.value }))} />
+                  </div>;
+                })}
+              </div>
+              <label className="mt-4 block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
+                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
+              </label>
+              <p className="mt-3 text-xs text-slate-600">İade kaydedildiğinde stok bakiyesi güncellenir.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" disabled={isCreatingReturn} onClick={() => void createSupplierReturn()} type="button">{isCreatingReturn ? 'İade kaydediliyor...' : 'İadeyi kaydet'}</button>
+                <button className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-950 hover:bg-rose-100" disabled={isCreatingReturn} onClick={() => setIsConfirmingReturn(false)} type="button">Vazgeç</button>
+              </div>
+            </div>
+          )}
+          {order.supplierReturns?.length ? (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <button aria-controls="supplier-return-history" aria-expanded={isReturnHistoryExpanded} className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-slate-800 hover:text-blue-700" onClick={() => setIsReturnHistoryExpanded((expanded) => !expanded)} type="button">
+                <span>İade geçmişi · {order.supplierReturns.length} kayıt</span>
+                <span className="text-xs font-medium text-blue-700">{isReturnHistoryExpanded ? 'Gizle' : 'Ayrıntıları göster'}</span>
+              </button>
+              <div id="supplier-return-history">
+                {isReturnHistoryExpanded ? <ul className="mt-3 space-y-2">
+                  {order.supplierReturns.map((supplierReturn) => (
+                    <li className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900" key={supplierReturn.id}>
+                      <p className="font-medium">{supplierReturn.returnNumber} · {new Date(supplierReturn.createdAt).toLocaleDateString('tr-TR')}</p>
+                      <ul className="mt-1 space-y-1 text-xs text-slate-600">
+                        {supplierReturn.items.map((returnItem) => {
+                          const orderItem = order.items.find((item) => item.id === returnItem.purchaseOrderItemId);
+                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'}: {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
+                        })}
+                      </ul>
+                      {supplierReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {supplierReturn.reason}</p> : null}
+                    </li>
+                  ))}
+                </ul> : null}
+              </div>
+            </div>
+          ) : null}
+          </div>
+        </details>
+      ) : null}
+
+    </>
   );
 }
 
@@ -682,7 +641,7 @@ function GoodsReceiptForm({
   if (receivableItems.length === 0) return null;
 
   return (
-    <section aria-label="Mal kabul" className="mt-0 rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+    <section aria-label="Mal kabul" className="mt-0 rounded-2xl border border-blue-200 bg-white p-5 shadow-sm">
       <div className="mb-4">
         <h2 className="font-semibold text-slate-900">Mal kabul</h2>
         <p className="mt-1 text-sm text-slate-600">
@@ -727,23 +686,23 @@ function GoodsReceiptForm({
             />
           </label>
           {error ? <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p> : null}
-          <button className="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700" type="submit">
+          <button className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800" type="submit">
             Mal kabul miktarlarını kontrol et
           </button>
         </form>
       ) : (
-        <div className="rounded-xl bg-amber-50 p-4">
-          <h3 className="font-semibold text-amber-950">Stoğa eklenecek miktarları doğrula</h3>
-          <ul className="mt-2 space-y-1 text-sm text-amber-900">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <h3 className="font-semibold text-slate-900">Stoğa eklenecek miktarları doğrula</h3>
+          <ul className="mt-2 space-y-1 text-sm text-slate-700">
             {pendingItems?.map((item) => (
               <li key={item.purchaseOrderItemId}>{item.productName}: {quantityFormat.format(item.quantity)}</li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-amber-900">Onayladığında stok hareketi ve mal kabul kaydı aynı transaction içinde oluşturulur.</p>
+          <p className="mt-3 text-sm text-slate-600">Onayladığında stok bakiyesi ve mal kabul kaydı birlikte güncellenir.</p>
           {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error}</p> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <button
-              className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               disabled={isSaving}
               onClick={() => void confirmReceipt()}
               type="button"
@@ -751,7 +710,7 @@ function GoodsReceiptForm({
               {isSaving ? 'Mal kabul kaydediliyor...' : 'Evet, mal kabulü kaydet'}
             </button>
             <button
-              className="rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               disabled={isSaving}
               onClick={() => { setIsConfirming(false); setPendingItems(null); }}
               type="button"

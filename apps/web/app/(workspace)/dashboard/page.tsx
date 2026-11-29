@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { formatInventoryReason } from '@/lib/inventory-reason';
 import { useAuth } from '../../providers';
 
 type DashboardSummary = {
@@ -440,7 +441,7 @@ export default function DashboardPage() {
                             </p>
                           </td>
                           <td className="py-3 pr-4 text-slate-700">{movement.quantity}</td>
-                          <td className="py-3 pr-4 text-slate-700">{movement.reason ?? '—'}</td>
+                          <td className="py-3 pr-4 text-slate-700">{formatInventoryReason(movement.reason) ?? '—'}</td>
                           <td className="py-3 text-slate-700">
                             {new Intl.DateTimeFormat('tr-TR', {
                               dateStyle: 'short',
