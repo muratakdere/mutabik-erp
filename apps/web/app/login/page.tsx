@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../providers';
+import { BrandWordmark } from '../components/brand';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -36,9 +37,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">
-            Mutabık
-          </p>
+          <p><BrandWordmark className="text-xl" /></p>
           <h1 className="mt-3 text-2xl font-bold text-slate-900">Giriş yap</h1>
           <p className="mt-2 text-sm text-slate-600">
             Mutabık hesabınıza erişmek için bilgilerinizi girin.

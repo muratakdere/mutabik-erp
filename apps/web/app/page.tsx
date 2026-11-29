@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { BrandIcon, BrandLink, BrandWordmark } from './components/brand';
 
 export const metadata: Metadata = {
   title: 'Mutabık | İşletmenizin operasyonları tek yerde',
@@ -36,17 +37,6 @@ function ArrowIcon({ diagonal = false }: { diagonal?: boolean }) {
   );
 }
 
-function Brand({ light = false }: { light?: boolean }) {
-  return (
-    <Link aria-label="Mutabık ana sayfa" className="inline-flex items-center gap-3" href="/">
-      <span className="flex h-10 w-10 items-center justify-center rounded-[13px] bg-[#2459ea] text-xl font-black tracking-[-0.13em] text-white shadow-[0_8px_18px_rgba(36,89,234,0.2)]">M</span>
-      <span className={`text-xl font-bold tracking-[-0.04em] ${light ? 'text-white' : 'text-[#14213d]'}`}>
-        mutabık<span className="text-[#4e79f6]">.</span>
-      </span>
-    </Link>
-  );
-}
-
 function ProductPreview() {
   const bars = [34, 48, 40, 62, 53, 74, 65, 88, 72, 96, 78, 89];
   return (
@@ -60,10 +50,10 @@ function ProductPreview() {
           <span className="mx-auto rounded-md bg-slate-100 px-6 py-1 text-[10px] font-medium text-slate-400">mutabık / genel bakış</span>
         </div>
         <div className="flex min-h-[365px]">
-          <div className="hidden w-[116px] shrink-0 flex-col bg-[#14213d] p-3 sm:flex">
+          <div className="hidden w-[116px] shrink-0 flex-col bg-[#0F172A] p-3 sm:flex">
             <div className="mb-7 flex items-center gap-2 px-1 py-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#4273f6] text-xs font-black text-white">M</span>
-              <span className="text-[11px] font-bold text-white">mutabık</span>
+              <BrandIcon className="h-6 w-6" />
+              <BrandWordmark className="text-[11px]" light />
             </div>
             {['Genel bakış', 'Ürünler', 'Stok & depo', 'Satışlar', 'Satın alma', 'Raporlar'].map((item, index) => (
               <div className={`mb-1 rounded-md px-2 py-2 text-[9px] ${index === 0 ? 'bg-white/12 font-semibold text-white' : 'text-slate-400'}`} key={item}>{item}</div>
@@ -91,18 +81,18 @@ function ProductPreview() {
               <div className="rounded-xl border border-[#e7ecf5] bg-white p-3">
                 <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-[#172541]">Satış hareketi</span><span className="text-[8px] text-slate-400">Son 12 dönem</span></div>
                 <div className="mt-5 flex h-[104px] items-end gap-1.5 border-b border-slate-100 pb-1">
-                  {bars.map((height, index) => <span className={`min-w-0 flex-1 rounded-t-[3px] ${index === 9 ? 'bg-[#2459ea]' : 'bg-[#dce6ff]'}`} key={index} style={{ height: `${height}%` }} />)}
+                  {bars.map((height, index) => <span className={`min-w-0 flex-1 rounded-t-[3px] ${index === 9 ? 'bg-[#2563EB]' : 'bg-[#dce6ff]'}`} key={index} style={{ height: `${height}%` }} />)}
                 </div>
                 <div className="mt-2 flex justify-between text-[8px] text-slate-400"><span>Oca</span><span>Haz</span><span>Ara</span></div>
               </div>
               <div className="rounded-xl border border-[#e7ecf5] bg-white p-3">
                 <p className="text-[10px] font-semibold text-[#172541]">Stok durumu</p>
                 <p className="mt-1 text-[8px] text-slate-400">Örnek ürün · İstanbul deposu</p>
-                <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100"><div className="flex h-full w-[82%]"><span className="w-3/4 bg-[#2459ea]" /><span className="w-1/4 bg-[#8eb2ff]" /></div></div>
+                <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100"><div className="flex h-full w-[82%]"><span className="w-3/4 bg-[#2563EB]" /><span className="w-1/4 bg-[#8eb2ff]" /></div></div>
                 <div className="mt-4 space-y-2 text-[9px] text-slate-600">
                   <p className="flex justify-between"><span>Eldeki</span><strong className="text-[#172541]">50</strong></p>
                   <p className="flex justify-between"><span>Ayrılan</span><strong className="text-[#172541]">10</strong></p>
-                  <p className="flex justify-between border-t border-slate-100 pt-2"><span>Kullanılabilir</span><strong className="text-[#2459ea]">40</strong></p>
+                  <p className="flex justify-between border-t border-slate-100 pt-2"><span>Kullanılabilir</span><strong className="text-[#2563EB]">40</strong></p>
                 </div>
               </div>
             </div>
@@ -120,18 +110,18 @@ function ProductPreview() {
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-white text-[#14213d]">
+    <main className="min-h-screen bg-white text-[#0F172A]">
       <header className="sticky top-0 z-30 border-b border-[#e8eef7] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
-          <Brand />
+          <BrandLink />
           <nav aria-label="Ana menü" className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
-            <a className="transition hover:text-[#2459ea]" href="#ozellikler">Özellikler</a>
-            <a className="transition hover:text-[#2459ea]" href="#nasil-calisir">Nasıl çalışır?</a>
-            <a className="transition hover:text-[#2459ea]" href="#iletisim">İletişim</a>
+            <a className="transition hover:text-[#2563EB]" href="#ozellikler">Özellikler</a>
+            <a className="transition hover:text-[#2563EB]" href="#nasil-calisir">Nasıl çalışır?</a>
+            <a className="transition hover:text-[#2563EB]" href="#iletisim">İletişim</a>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
-            <Link className="rounded-lg px-2 py-2.5 text-sm font-semibold text-[#2459ea] transition hover:bg-[#eff4ff] sm:px-4" href="/login">Giriş yap</Link>
-            <Link className="rounded-lg bg-[#2459ea] px-3 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_-8px_rgba(36,89,234,0.8)] transition hover:bg-[#1949cc] sm:px-4" href="/register">Kayıt ol</Link>
+            <Link className="rounded-lg px-2 py-2.5 text-sm font-semibold text-[#2563EB] transition hover:bg-[#eff4ff] sm:px-4" href="/login">Giriş yap</Link>
+            <Link className="rounded-lg bg-[#2563EB] px-3 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_-8px_rgba(36,89,234,0.8)] transition hover:bg-[#1949cc] sm:px-4" href="/register">Kayıt ol</Link>
           </div>
         </div>
         <nav aria-label="Mobil menü" className="flex items-center justify-center gap-6 overflow-x-auto border-t border-[#edf1f8] px-5 py-3 text-xs font-semibold text-[#536784] md:hidden">
@@ -146,11 +136,11 @@ export default function HomePage() {
         <div className="pointer-events-none absolute -bottom-72 left-1/4 h-[450px] w-[450px] rounded-full bg-[#eaf6f2] blur-3xl" aria-hidden="true" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-16 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-10 lg:px-10 lg:pb-28 lg:pt-24">
           <div className="max-w-[560px]">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#d8e5ff] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#2459ea] shadow-sm"><span className="h-1.5 w-1.5 rounded-full bg-[#2459ea]" /> İşletmeler için tek çalışma alanı</span>
-            <h1 id="hero-title" className="mt-7 text-4xl font-bold leading-[1.11] tracking-[-0.055em] text-[#14213d] sm:text-5xl lg:text-[62px]">İşleriniz dağılmasın. <span className="text-[#2459ea]">Hepsi Mutabık&apos;ta.</span></h1>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#d8e5ff] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#2563EB] shadow-sm"><span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" /> İşletmeler için tek çalışma alanı</span>
+            <h1 id="hero-title" className="mt-7 text-4xl font-bold leading-[1.11] tracking-[-0.055em] text-[#0F172A] sm:text-5xl lg:text-[62px]">İşleriniz dağılmasın. <span className="text-[#2563EB]">Hepsi Mutabık&apos;ta.</span></h1>
             <p className="mt-6 max-w-[510px] text-base leading-8 text-[#586883] sm:text-lg">Satış, satın alma, stok ve depo süreçlerinizi ayrı tablolar arasında kaybolmadan yönetin. Ekibiniz aynı bilgiyle, aynı yerden çalışsın.</p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Link className="inline-flex items-center gap-3 rounded-xl bg-[#2459ea] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_16px_25px_-14px_rgba(36,89,234,0.9)] transition hover:-translate-y-0.5 hover:bg-[#1949cc]" href="/register">Hesap oluştur <ArrowIcon /></Link>
+              <Link className="inline-flex items-center gap-3 rounded-xl bg-[#2563EB] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_16px_25px_-14px_rgba(36,89,234,0.9)] transition hover:-translate-y-0.5 hover:bg-[#1949cc]" href="/register">Hesap oluştur <ArrowIcon /></Link>
               <a className="inline-flex items-center gap-2 rounded-xl border border-[#d5e0f1] bg-white px-6 py-3.5 text-sm font-semibold text-[#253a5e] transition hover:border-[#9db8ed] hover:bg-[#f8fbff]" href="#nasil-calisir">Nasıl çalışır?</a>
             </div>
             <div className="mt-9 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-[#62728c]"><span>✓ Çoklu depo</span><span>✓ Stok hareket geçmişi</span><span>✓ Rol bazlı erişim</span></div>
@@ -167,17 +157,17 @@ export default function HomePage() {
 
       <section className="mx-auto max-w-7xl scroll-mt-32 px-5 py-20 sm:scroll-mt-20 sm:px-8 lg:px-10 lg:py-28" id="ozellikler" aria-labelledby="features-title">
         <div className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#2459ea]">Birbirine bağlı süreçler</p>
-          <h2 className="mt-4 text-3xl font-bold leading-tight tracking-[-0.04em] text-[#14213d] sm:text-4xl" id="features-title">İşletmenizde olup biteni tek yerden görün.</h2>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#2563EB]">Birbirine bağlı süreçler</p>
+          <h2 className="mt-4 text-3xl font-bold leading-tight tracking-[-0.04em] text-[#0F172A] sm:text-4xl" id="features-title">İşletmenizde olup biteni tek yerden görün.</h2>
           <p className="mt-4 text-base leading-7 text-[#63728b]">Siparişleri, depoları ve stok hareketlerini ayrı ayrı takip etmeye çalışmak yerine aynı akışta yönetin.</p>
         </div>
         <div className="mt-10 grid gap-5 md:grid-cols-3">
           {features.map((feature) => (
             <article className="group flex min-h-[262px] flex-col rounded-2xl border border-[#e3eaf5] bg-white p-7 transition hover:-translate-y-1 hover:border-[#bdd0f5] hover:shadow-[0_20px_50px_-32px_rgba(22,53,111,0.35)]" key={feature.number}>
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#edf3ff] text-sm font-bold text-[#2459ea]">{feature.number}</span>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#edf3ff] text-sm font-bold text-[#2563EB]">{feature.number}</span>
               <h3 className="mt-7 text-xl font-bold tracking-tight text-[#172541]">{feature.title}</h3>
               <p className="mt-3 text-sm leading-7 text-[#65748c]">{feature.description}</p>
-              <p className="mt-auto pt-7 text-xs font-semibold text-[#2459ea]">{feature.detail}</p>
+              <p className="mt-auto pt-7 text-xs font-semibold text-[#2563EB]">{feature.detail}</p>
             </article>
           ))}
         </div>
@@ -186,10 +176,10 @@ export default function HomePage() {
       <section className="scroll-mt-32 bg-[#f7f9fd] sm:scroll-mt-20" id="nasil-calisir" aria-labelledby="workflow-title">
         <div className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-24 lg:px-10 lg:py-28">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#2459ea]">Nasıl çalışır?</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#2563EB]">Nasıl çalışır?</p>
             <h2 className="mt-4 text-3xl font-bold leading-tight tracking-[-0.04em] sm:text-4xl" id="workflow-title">Bir işlem biter, diğeri nereden başlayacağını bilir.</h2>
             <p className="mt-5 max-w-lg text-base leading-8 text-[#63728b]">Mutabık, iş akışlarını birbirine bağlar. Böylece siparişin hangi aşamada olduğunu ve stokta ne değiştiğini takip edebilirsiniz.</p>
-            <Link className="mt-8 inline-flex items-center gap-2 text-sm font-bold text-[#2459ea] hover:text-[#1949cc]" href="/register">Mutabık&apos;ı kullanmaya başlayın <ArrowIcon /></Link>
+            <Link className="mt-8 inline-flex items-center gap-2 text-sm font-bold text-[#2563EB] hover:text-[#1949cc]" href="/register">Mutabık&apos;ı kullanmaya başlayın <ArrowIcon /></Link>
           </div>
           <ol className="space-y-4">
             {[
@@ -198,7 +188,7 @@ export default function HomePage() {
               ['03', 'Hareketleri ve raporları görün', 'Stok değişimlerinin geçmişini ve işletmenizin temel raporlarını inceleyin.'],
             ].map(([step, title, description]) => (
               <li className="flex gap-5 rounded-2xl border border-[#e5ebf5] bg-white p-5 shadow-[0_12px_35px_-30px_rgba(22,53,111,0.3)] sm:p-6" key={step}>
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf3ff] text-sm font-bold text-[#2459ea]">{step}</span>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf3ff] text-sm font-bold text-[#2563EB]">{step}</span>
                 <div><h3 className="font-bold text-[#172541]">{title}</h3><p className="mt-2 text-sm leading-6 text-[#65748c]">{description}</p></div>
               </li>
             ))}
@@ -207,7 +197,7 @@ export default function HomePage() {
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-10 lg:py-28" aria-labelledby="trust-title">
-        <div className="grid gap-8 overflow-hidden rounded-[28px] bg-[#14213d] px-7 py-10 text-white sm:px-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:px-16 lg:py-16">
+        <div className="grid gap-8 overflow-hidden rounded-[28px] bg-[#0F172A] px-7 py-10 text-white sm:px-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:px-16 lg:py-16">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#91b3ff]">Birlikte çalışmaya uygun</p>
             <h2 className="mt-4 max-w-xl text-3xl font-bold leading-tight tracking-[-0.04em] sm:text-4xl" id="trust-title">Ekibiniz aynı yerde, herkes kendi yetkisiyle.</h2>
@@ -216,7 +206,7 @@ export default function HomePage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             {['Şirket bazlı veri erişimi', 'Rol ve izin yönetimi', 'Kritik işlemler için kayıt geçmişi'].map((item) => (
               <div className="flex items-center gap-3 rounded-xl border border-white/12 bg-white/7 px-4 py-3.5 text-sm font-medium text-white" key={item}>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#3468e9] text-sm">✓</span>{item}
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-sm">✓</span>{item}
               </div>
             ))}
           </div>
@@ -226,17 +216,17 @@ export default function HomePage() {
       <section className="scroll-mt-32 bg-[#edf3ff] sm:scroll-mt-20" id="iletisim" aria-labelledby="contact-title">
         <div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 py-16 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-10 lg:py-20">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#2459ea]">İletişim</p>
-            <h2 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-[#14213d] sm:text-4xl" id="contact-title">Mutabık hakkında konuşalım.</h2>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#2563EB]">İletişim</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-[#0F172A] sm:text-4xl" id="contact-title">Mutabık hakkında konuşalım.</h2>
             <p className="mt-4 text-base leading-7 text-[#60718c]">Sorularınızı ve geri bildirimlerinizi projenin GitHub sayfası üzerinden paylaşabilirsiniz.</p>
           </div>
-          <a className="inline-flex shrink-0 items-center justify-center gap-3 self-start rounded-xl bg-[#2459ea] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1949cc]" href="https://github.com/muratakdere/mutabik-erp/issues" rel="noopener noreferrer" target="_blank">GitHub üzerinden iletişim <ArrowIcon diagonal /></a>
+          <a className="inline-flex shrink-0 items-center justify-center gap-3 self-start rounded-xl bg-[#2563EB] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1949cc]" href="https://github.com/muratakdere/mutabik-erp/issues" rel="noopener noreferrer" target="_blank">GitHub üzerinden iletişim <ArrowIcon diagonal /></a>
         </div>
       </section>
 
       <footer className="bg-[#101c34] text-[#c4cee0]">
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr] lg:px-10">
-          <div><Brand light /><p className="mt-5 max-w-xs text-sm leading-7 text-[#a8b7d1]">Satış, satın alma, stok ve depo süreçleri için tek çalışma alanı.</p></div>
+          <div><BrandLink light /><p className="mt-5 max-w-xs text-sm leading-7 text-[#a8b7d1]">Satış, satın alma, stok ve depo süreçleri için tek çalışma alanı.</p></div>
           <div><h3 className="text-sm font-semibold text-white">Keşfedin</h3><div className="mt-5 flex flex-col items-start gap-3 text-sm"><a className="hover:text-white" href="#ozellikler">Özellikler</a><a className="hover:text-white" href="#nasil-calisir">Nasıl çalışır?</a><a className="hover:text-white" href="#iletisim">İletişim</a></div></div>
           <div><h3 className="text-sm font-semibold text-white">Hesap</h3><div className="mt-5 flex flex-col items-start gap-3 text-sm"><Link className="hover:text-white" href="/login">Giriş yap</Link><Link className="hover:text-white" href="/register">Kayıt ol</Link></div></div>
         </div>

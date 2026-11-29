@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { BrandWordmark } from '../components/brand';
 import { FormEvent, useEffect, useState } from 'react';
 
 export default function ResetPasswordPage() {
@@ -51,7 +52,7 @@ export default function ResetPasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">Mutabık</p>
+        <p><BrandWordmark className="text-xl" /></p>
         <h1 className="mt-3 text-2xl font-bold text-slate-900">{success ? 'Şifren güncellendi' : 'Yeni şifre belirle'}</h1>
         <p className="mt-2 text-sm text-slate-600">{success ? 'Eski oturumların kapatıldı. Yeni şifrenle giriş yapabilirsin.' : 'Yeni şifreni gir. Bu bağlantı yalnızca bir kez kullanılabilir.'}</p>
         {error ? <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p> : null}

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../providers';
+import { BrandIcon, BrandWordmark } from './brand';
 
 const navigationItems = [
   { href: '/members', label: 'Kullanıcılar', icon: 'members' },
@@ -120,11 +121,9 @@ function Sidebar({ onNavigate, collapsed = false, onToggle }: { onNavigate?: () 
   return (
     <>
       <div className={`flex h-16 items-center border-b border-slate-200 ${collapsed ? 'gap-1 px-1' : 'gap-3 px-5'}`}>
-        <div className={`flex shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white ${collapsed ? 'h-8 w-8' : 'h-9 w-9'}`} title={collapsed ? 'Mutabık' : undefined}>
-          M
-        </div>
+        <span title={collapsed ? 'Mutabık' : undefined}><BrandIcon className={collapsed ? 'h-8 w-8' : 'h-9 w-9'} /></span>
         {!collapsed ? <div className="min-w-0 flex-1">
-          <p className="font-semibold tracking-tight text-slate-900">Mutabık</p>
+          <p><BrandWordmark className="text-lg" /></p>
           <p className="text-xs text-slate-500">İşletme yönetimi</p>
         </div> : null}
         {onToggle ? (

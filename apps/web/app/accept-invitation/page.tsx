@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { BrandWordmark } from '../components/brand';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../providers';
@@ -139,7 +140,7 @@ export default function AcceptInvitationPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
       <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-600">Mutabık</p>
+        <p><BrandWordmark className="text-xl" /></p>
         <h1 className="mt-3 text-2xl font-bold text-slate-900">Şirket daveti</h1>
         {state === 'loading' ? <p className="mt-5 text-sm text-slate-600">Davet yükleniyor...</p> : null}
         {invitation && state !== 'error' ? (
