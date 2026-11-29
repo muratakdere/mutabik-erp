@@ -4,6 +4,7 @@ export interface RevenuePeriodInvoicesResponse {
     invoiceNumber: string;
     issuedAt: string;
     customerName: string;
+    salesOrderId: string;
     salesOrderNumber: string;
     grandTotal: string;
   }>;

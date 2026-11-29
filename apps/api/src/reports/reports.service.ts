@@ -80,6 +80,7 @@ type RevenuePeriodInvoiceRow = {
   invoiceNumber: string;
   issuedAt: Date;
   customerName: string;
+  salesOrderId: string;
   salesOrderNumber: string;
   grandTotal: Prisma.Decimal;
 };
@@ -263,6 +264,7 @@ export class ReportsService {
           i."invoiceNumber",
           i."issuedAt",
           c."name" AS "customerName",
+          so."id" AS "salesOrderId",
           so."orderNumber" AS "salesOrderNumber",
           i."grandTotal"
         FROM "invoices" i
@@ -286,6 +288,7 @@ export class ReportsService {
         invoiceNumber: row.invoiceNumber,
         issuedAt: row.issuedAt.toISOString(),
         customerName: row.customerName,
+        salesOrderId: row.salesOrderId,
         salesOrderNumber: row.salesOrderNumber,
         grandTotal: row.grandTotal.toString(),
       })),

@@ -133,6 +133,7 @@ describe('ReportsService', () => {
         invoiceNumber: 'INV-001',
         issuedAt: new Date('2026-01-15T10:00:00.000Z'),
         customerName: 'ABC Ltd.',
+        salesOrderId: 'order_1',
         salesOrderNumber: 'SO-001',
         grandTotal: new Prisma.Decimal('1500.00'),
       }]);
@@ -152,6 +153,7 @@ describe('ReportsService', () => {
         invoiceNumber: 'INV-001',
         issuedAt: '2026-01-15T10:00:00.000Z',
         customerName: 'ABC Ltd.',
+        salesOrderId: 'order_1',
         salesOrderNumber: 'SO-001',
         grandTotal: '1500',
       }],
@@ -162,6 +164,7 @@ describe('ReportsService', () => {
       expect((sql as Prisma.Sql).sql).toContain('Europe/Istanbul');
       expect((sql as Prisma.Sql).values).toContain('org_1');
     }
+    expect((queryRaw.mock.calls[1][0] as Prisma.Sql).sql).toContain('so."id" AS "salesOrderId"');
   });
 
   it('rejects reversed invoice detail date ranges before querying the database', async () => {

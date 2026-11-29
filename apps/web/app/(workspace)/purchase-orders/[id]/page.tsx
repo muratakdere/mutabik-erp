@@ -185,7 +185,6 @@ function OrderDetails({
   const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
   const [isCreatingReturn, setIsCreatingReturn] = useState(false);
   const [returnError, setReturnError] = useState('');
-  const [isReturnHistoryExpanded, setIsReturnHistoryExpanded] = useState(false);
 
   async function approveOrder() {
     if (isApproving) return;
@@ -482,17 +481,25 @@ function OrderDetails({
 
       {order.status === 'PARTIALLY_RECEIVED' || order.status === 'RECEIVED' ? (
         <details className="group mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-slate-900">
-            <span>Tedarikçiye iade</span>
-            <span className="flex items-center gap-2 text-xs font-medium text-slate-500">{order.supplierReturns?.length ?? 0} kayıt <span aria-hidden="true" className="text-lg leading-none group-open:rotate-180">⌄</span></span>
+          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-sm font-semibold text-slate-900">
+            <span>Tedarikçi iadeleri</span>
+            <span className="flex items-center gap-2 text-xs font-medium text-slate-500">{order.supplierReturns?.length ?? 0} kayıt · {hasReturnableItems ? 'İade edilebilir ürün var' : 'İade edilecek miktar kalmadı'} <span aria-hidden="true" className="text-lg leading-none group-open:rotate-180">⌄</span></span>
           </summary>
           <div className="mt-4 border-t border-slate-100 pt-4">
-          <p className="text-sm text-slate-600">Yalnızca teslim alınmış miktar iade edilebilir. İade edilen stok bu siparişin deposundan düşer; fatura tutarı değişmez.</p>
+          <p className="text-sm text-slate-600">Bu işlem stok iadesidir: Yalnızca teslim alınmış ürünler iade edilir ve stok siparişin deposundan düşer. Varsa fatura tutarı değişmez; bu işlem parasal iade oluşturmaz.</p>
+          <ul className="mt-3 space-y-1 text-sm text-slate-700">
+            {order.items.map((item) => {
+              const received = Math.round(Number(item.receivedQuantity) * 1000);
+              const returned = returnedByPurchaseItem.get(item.id) ?? 0;
+              const remaining = Math.max(0, received - returned);
+              return <li key={item.id}><span className="font-medium text-slate-900">{item.productName}</span> · Teslim: {quantityFormat.format(received / 1000)} · İade: {quantityFormat.format(returned / 1000)} · İade edilebilir: <strong>{quantityFormat.format(remaining / 1000)} {item.unit}</strong></li>;
+            })}
+          </ul>
           {returnError ? <p className="mt-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
           {!hasReturnableItems ? (
             <p className="mt-4 text-sm text-slate-600">Teslim alınan miktarın tamamı tedarikçiye iade edilmiş.</p>
           ) : !isConfirmingReturn ? (
-            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">İade başlat</button>
+            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">Yeni iade kaydet</button>
           ) : (
             <div className="mt-4 rounded-xl border border-rose-200 bg-white p-4">
               <div className="space-y-3">
@@ -517,13 +524,9 @@ function OrderDetails({
           )}
           {order.supplierReturns?.length ? (
             <div className="mt-4 border-t border-slate-100 pt-3">
-              <button aria-controls="supplier-return-history" aria-expanded={isReturnHistoryExpanded} className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-slate-800 hover:text-blue-700" onClick={() => setIsReturnHistoryExpanded((expanded) => !expanded)} type="button">
-                <span>İade geçmişi · {order.supplierReturns.length} kayıt</span>
-                <span className="text-xs font-medium text-blue-700">{isReturnHistoryExpanded ? 'Gizle' : 'Ayrıntıları göster'}</span>
-              </button>
-              <div id="supplier-return-history">
-                {isReturnHistoryExpanded ? <ul className="mt-3 space-y-2">
-                  {order.supplierReturns.map((supplierReturn) => (
+              <h3 className="text-sm font-semibold text-slate-800">İade geçmişi · {order.supplierReturns.length} kayıt</h3>
+              <ul className="mt-3 space-y-2">
+                {order.supplierReturns.map((supplierReturn) => (
                     <li className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900" key={supplierReturn.id}>
                       <p className="font-medium">{supplierReturn.returnNumber} · {new Date(supplierReturn.createdAt).toLocaleDateString('tr-TR')}</p>
                       <ul className="mt-1 space-y-1 text-xs text-slate-600">
@@ -534,9 +537,8 @@ function OrderDetails({
                       </ul>
                       {supplierReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {supplierReturn.reason}</p> : null}
                     </li>
-                  ))}
-                </ul> : null}
-              </div>
+                ))}
+              </ul>
             </div>
           ) : null}
           </div>

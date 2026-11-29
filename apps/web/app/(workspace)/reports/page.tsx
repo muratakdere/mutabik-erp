@@ -1,10 +1,25 @@
 'use client';
 
 import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useAuth } from '../../providers';
 
 type GroupBy = 'day' | 'month';
 type ReportKind = 'revenue' | 'top-products' | 'sales-by-customer' | 'purchases-by-supplier' | 'inventory-valuation' | 'low-stock';
+const reportGroups: Array<{ title: string; options: Array<{ value: ReportKind; label: string }> }> = [
+  { title: 'Satış', options: [
+    { value: 'revenue', label: 'Dönemsel fatura tutarı' },
+    { value: 'top-products', label: 'En çok satılan ürünler' },
+    { value: 'sales-by-customer', label: 'Müşteriye göre satış' },
+  ] },
+  { title: 'Satın alma', options: [
+    { value: 'purchases-by-supplier', label: 'Tedarikçiye göre satın alma' },
+  ] },
+  { title: 'Stok', options: [
+    { value: 'inventory-valuation', label: 'Tahmini stok değeri' },
+    { value: 'low-stock', label: 'Düşük stok' },
+  ] },
+];
 type ProductSortBy = 'quantity' | 'revenue';
 type SupplierSortBy = 'quantity' | 'cost';
 type RevenueReport = {
@@ -64,6 +79,7 @@ type RevenuePeriodInvoices = {
     invoiceNumber: string;
     issuedAt: string;
     customerName: string;
+    salesOrderId: string;
     salesOrderNumber: string;
     grandTotal: string;
   }>;
@@ -384,10 +400,28 @@ export default function ReportsPage() {
         <header className="mb-6">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-blue-600">Analiz</p>
           <h1 className="mt-2 text-2xl font-bold text-slate-900">Raporlar</h1>
-          <p className="mt-1 text-sm text-slate-600">Dönemlere göre Mutabık içindeki satış faturası tutarlarını incele.</p>
+          <p className="mt-1 text-sm text-slate-600">Satış, satın alma ve stok verilerini şirketinize göre inceleyin.</p>
         </header>
 
         <section aria-labelledby="report-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <fieldset className="mb-6">
+            <legend className="mb-3 text-sm font-semibold text-slate-900">Rapor seç</legend>
+            <div className="grid gap-3 lg:grid-cols-3">
+              {reportGroups.map((group) => (
+                <div className="rounded-xl border border-slate-200 p-3" key={group.title}>
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{group.title}</p>
+                  <div className="space-y-1">
+                    {group.options.map((option) => (
+                      <label className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ${reportKind === option.value ? 'bg-blue-50 font-semibold text-blue-900' : 'text-slate-700 hover:bg-slate-50'}`} key={option.value}>
+                        <input checked={reportKind === option.value} className="accent-blue-700" name="report-kind" onChange={() => setReportKind(option.value)} type="radio" value={option.value} />
+                        <span>{option.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </fieldset>
           <div className="mb-5">
             <h2 className="font-semibold text-slate-900" id="report-title">
               {appliedReportKind === 'revenue'
@@ -412,7 +446,7 @@ export default function ReportsPage() {
             </p>
           </div>
 
-          <form className={`grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 ${reportKind === 'inventory-valuation' || reportKind === 'low-stock' ? 'lg:grid-cols-[1fr_220px_auto]' : 'lg:grid-cols-[1fr_1fr_190px_190px_auto]'} lg:items-end`} onSubmit={submitFilters}>
+          <form className={`grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 ${reportKind === 'inventory-valuation' || reportKind === 'low-stock' ? 'lg:grid-cols-[minmax(0,1fr)_auto]' : 'lg:grid-cols-[1fr_1fr_190px_auto]'} lg:items-end`} onSubmit={submitFilters}>
             {reportKind !== 'inventory-valuation' && reportKind !== 'low-stock' ? <>
               <label className="text-sm font-medium text-slate-700">Başlangıç tarihi
                 <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
@@ -421,16 +455,6 @@ export default function ReportsPage() {
                 <input className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setTo(event.target.value)} type="date" value={to} />
               </label>
             </> : null}
-            <label className="text-sm font-medium text-slate-700">Rapor türü
-              <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setReportKind(event.target.value as ReportKind)} value={reportKind}>
-                <option value="revenue">Fatura tutarı</option>
-                <option value="top-products">En çok satılan ürünler</option>
-                <option value="sales-by-customer">Müşteriye göre satış</option>
-                <option value="purchases-by-supplier">Tedarikçiye göre satın alma</option>
-                <option value="inventory-valuation">Tahmini stok değeri</option>
-                <option value="low-stock">Düşük stok</option>
-              </select>
-            </label>
             {reportKind === 'revenue' ? <label className="text-sm font-medium text-slate-700">Gruplama
               <select className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-900" onChange={(event) => setGroupBy(event.target.value as GroupBy)} value={groupBy}>
                 <option value="day">Günlük</option>
@@ -456,6 +480,7 @@ export default function ReportsPage() {
             <button className="h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={!activeOrganizationId || isLoading} type="submit">{isLoading ? 'Yükleniyor...' : 'Raporu görüntüle'}</button>
           </form>
           {formError ? <p className="mt-3 text-sm text-red-700" role="alert">{formError}</p> : null}
+          {reportKind !== appliedReportKind ? <p aria-live="polite" className="mt-3 text-sm text-amber-800">Yeni bir rapor seçtiniz. Aşağıda önceki rapor gösteriliyor; yenisini açmak için “Raporu görüntüle”ye basın.</p> : null}
 
           {!activeOrganizationId ? (
             <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Raporu görüntülemek için önce bir şirket seç.</p>
@@ -547,7 +572,7 @@ export default function ReportsPage() {
                                       <tbody className="divide-y divide-slate-100">
                                         {periodInvoices.data.map((invoice) => <tr key={invoice.invoiceId}>
                                           <td className="whitespace-nowrap px-3 py-2">
-                                            <p className="font-medium text-slate-800">{invoice.invoiceNumber}</p>
+                                            <Link className="font-medium text-blue-700 underline-offset-4 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" href={`/sales-orders/${encodeURIComponent(invoice.salesOrderId)}#sales-invoice`}>{invoice.invoiceNumber} <span className="sr-only">fatura kaydını aç</span></Link>
                                             <p className="mt-0.5 text-xs text-slate-500">Sipariş {invoice.salesOrderNumber}</p>
                                           </td>
                                           <td className="whitespace-nowrap px-3 py-2 text-slate-600">{periodFormat.format(new Date(invoice.issuedAt))}</td>
