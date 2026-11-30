@@ -393,6 +393,7 @@ V1 decision:
 
 - Customer and supplier returns are implemented as stock movements. An existing invoice amount is unchanged by a stock return.
 - Order detail responses contain the five newest return records, the total return count, and per-item returned quantity totals. Quantity totals include all completed returns, not only the visible history page.
+- Order detail responses also expose `canCreateReturn`, calculated from the current organization role and the backend permission map. The UI uses it to hide return actions; the create endpoint still enforces `inventory.adjust` independently.
 - `GET /api/sales-orders/:id/returns?page=N` and `GET /api/purchase-orders/:id/supplier-returns?page=N` return five records and pagination metadata. Both require the corresponding read permission and an active organization membership. The web BFF forwards these requests through the server-side session.
 
 ### invoicing

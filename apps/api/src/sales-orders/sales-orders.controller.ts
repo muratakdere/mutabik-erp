@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { PERMISSIONS } from '../auth/authorization/permissions';
+import { PERMISSIONS, roleHasPermission } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -40,8 +40,11 @@ export class SalesOrdersController {
   getOne(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
-  ): Promise<SalesOrderDetailResponse> {
-    return this.salesOrdersService.getOrder(organization.id, orderId);
+  ): Promise<SalesOrderDetailResponse & { canCreateReturn: boolean }> {
+    return this.salesOrdersService.getOrder(organization.id, orderId).then((order) => ({
+      ...order,
+      canCreateReturn: roleHasPermission(organization.role, PERMISSIONS.INVENTORY_ADJUST),
+    }));
   }
 
   @Get(':id/returns')

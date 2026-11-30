@@ -9,6 +9,7 @@ import { useAuth } from '../../../providers';
 type SalesOrderStatus = 'DRAFT' | 'CONFIRMED' | 'SHIPPED' | 'INVOICED' | 'CANCELLED';
 type SalesOrderDetail = {
   id: string;
+  canCreateReturn: boolean;
   orderNumber: string;
   status: SalesOrderStatus;
   customer: { id: string; code: string; name: string };
@@ -298,7 +299,7 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) {
-        if (response.status === 403) throw new Error('Bu iade için inventory.adjust izni gerekir.');
+        if (response.status === 403) throw new Error('Bu işlemi yapma yetkiniz yok.');
         if (response.status === 409) throw new Error('İade miktarı siparişte kalan miktarı aşıyor. Sipariş detayını yenileyip tekrar deneyin.');
         throw new Error(getErrorMessage(body));
       }
@@ -476,9 +477,9 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
           </ul>
           {!hasReturnableItems ? (
             <p className="mt-4 text-sm text-slate-600">Sevk edilen miktarın tamamı iade edilmiş.</p>
-          ) : (
+          ) : order.canCreateReturn ? (
             <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); returnDialogRef.current?.showModal(); }} type="button">Yeni iade kaydet</button>
-          )}
+          ) : null}
           {returnHistoryTotal > 0 ? (
             <div className="mt-4 border-t border-slate-100 pt-3">
               <h3 className="text-sm font-semibold text-slate-800">İade geçmişi · {returnHistoryTotal} kayıt</h3>

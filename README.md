@@ -427,6 +427,7 @@ Current planning documents:
 - [Domain Glossary](docs/DOMAIN_GLOSSARY.md)
 - [Initial ERD](docs/INITIAL_ERD.md)
 - [API Modules](docs/API_MODULES.md)
+- [V1 Acceptance Checklist](docs/V1_ACCEPTANCE_CHECKLIST.md)
 
 ## Development Philosophy
 
@@ -477,4 +478,4 @@ Implemented so far:
 
 Next planned step:
 
-- Add remaining report types using the existing reports API and improve report filtering as needed.
+- Run the [V1 acceptance checklist](docs/V1_ACCEPTANCE_CHECKLIST.md), record browser results, and resolve any findings before production preparation.

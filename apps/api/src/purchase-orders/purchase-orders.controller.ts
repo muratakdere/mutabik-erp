@@ -2,9 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@ne
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CurrentUser } from '../auth/current-user.decorator';
-import {
-  PERMISSIONS,
-} from '../auth/authorization/permissions';
+import { PERMISSIONS, roleHasPermission } from '../auth/authorization/permissions';
 import { PermissionsGuard } from '../auth/authorization/permissions.guard';
 import { RequirePermissions } from '../auth/authorization/require-permissions.decorator';
 import { CurrentOrganization } from '../organizations/current-organization.decorator';
@@ -42,8 +40,11 @@ export class PurchaseOrdersController {
   getOne(
     @Param('id') orderId: string,
     @CurrentOrganization() organization: OrganizationContext,
-  ): Promise<PurchaseOrderDetailResponse> {
-    return this.purchaseOrdersService.getOrder(organization.id, orderId);
+  ): Promise<PurchaseOrderDetailResponse & { canCreateReturn: boolean }> {
+    return this.purchaseOrdersService.getOrder(organization.id, orderId).then((order) => ({
+      ...order,
+      canCreateReturn: roleHasPermission(organization.role, PERMISSIONS.INVENTORY_ADJUST),
+    }));
   }
 
   @Get(':id/supplier-returns')
