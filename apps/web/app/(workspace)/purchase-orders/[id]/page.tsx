@@ -80,6 +80,7 @@ const statusStyles: Record<PurchaseOrderStatus, string> = {
 
 const money = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
 const quantityFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
+const isInvalidUnit = (unit: string) => /^\d+(?:[.,]\d+)?$/.test(unit.trim());
 const returnDateFormat = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 function getErrorMessage(body: unknown) {
@@ -527,7 +528,7 @@ function OrderDetails({
                   <div><dt className="text-xs text-slate-500">İade edilen</dt><dd className="font-medium text-slate-900">{quantityFormat.format(returned / 1000)}</dd></div>
                   <div><dt className="text-xs text-slate-500">İade edilebilir</dt><dd className="font-bold text-slate-900">{quantityFormat.format(remaining / 1000)}</dd></div>
                 </dl>
-                {/^[\d]+(?:[.,][\d]+)?$/.test(item.unit.trim()) ? <p className="mt-2 text-xs text-amber-800">Bu siparişte birim “{item.unit}” olarak kayıtlı. Yeni siparişler için ürün kartını kontrol edin; geçmiş kayıt değişmez.</p> : null}
+                {isInvalidUnit(item.unit) ? <p className="mt-2 text-xs text-amber-800">Bu siparişte birim “{item.unit}” olarak kayıtlı. Yeni siparişler için ürün kartını kontrol edin; geçmiş kayıt değişmez.</p> : null}
               </li>;
             })}
           </ul>
@@ -546,7 +547,7 @@ function OrderDetails({
                       <ul className="mt-1 space-y-1 text-sm font-medium text-slate-900">
                         {supplierReturn.items.map((returnItem) => {
                           const orderItem = order.items.find((item) => item.id === returnItem.purchaseOrderItemId);
-                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'} · {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
+                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'} · {quantityFormat.format(Number(returnItem.quantity))}{orderItem && !isInvalidUnit(orderItem.unit) ? ` ${orderItem.unit}` : ''} iade edildi</li>;
                         })}
                       </ul>
                       {supplierReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {supplierReturn.reason}</p> : null}
