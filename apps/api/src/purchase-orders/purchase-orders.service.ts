@@ -11,9 +11,12 @@ import {
   PurchaseOrderResponse,
 } from './types/purchase-order-response.type';
 import { PurchaseOrderListResponse } from './types/purchase-order-list-response.type';
+import { ReturnHistoryQueryDto } from '../common/dto/return-history-query.dto';
+import { SupplierReturnHistoryResponse, SupplierReturnSummary } from './types/purchase-order-response.type';
 
 @Injectable()
 export class PurchaseOrdersService {
+  private readonly returnHistoryLimit = 5;
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogsService: AuditLogsService,
@@ -184,7 +187,8 @@ export class PurchaseOrdersService {
           },
         },
         supplierReturns: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: this.returnHistoryLimit,
           include: { items: { select: { purchaseOrderItemId: true, quantity: true } } },
         },
       },
@@ -193,6 +197,16 @@ export class PurchaseOrdersService {
     if (!order) {
       throw new NotFoundException('Purchase order not found.');
     }
+
+    const returnWhere = { organizationId, purchaseOrderId: orderId };
+    const [supplierReturnCount, returnedQuantities] = await Promise.all([
+      this.prisma.supplierReturn.count({ where: returnWhere }),
+      this.prisma.supplierReturnItem.groupBy({
+        by: ['purchaseOrderItemId'],
+        where: { supplierReturn: { is: { ...returnWhere, status: 'COMPLETED' } } },
+        _sum: { quantity: true },
+      }),
+    ]);
 
     return {
       ...this.toResponse(order),
@@ -205,16 +219,65 @@ export class PurchaseOrdersService {
             issuedAt: order.supplierInvoice.issuedAt.toISOString(),
           }
         : null,
-      supplierReturns: order.supplierReturns.map((supplierReturn) => ({
-        id: supplierReturn.id,
-        returnNumber: supplierReturn.returnNumber,
-        status: supplierReturn.status,
-        reason: supplierReturn.reason,
-        createdAt: supplierReturn.createdAt.toISOString(),
-        items: supplierReturn.items.map((item) => ({
-          purchaseOrderItemId: item.purchaseOrderItemId,
-          quantity: item.quantity.toString(),
-        })),
+      supplierReturnCount,
+      returnedQuantities: returnedQuantities.map((item) => ({
+        purchaseOrderItemId: item.purchaseOrderItemId,
+        quantity: (item._sum.quantity ?? new Prisma.Decimal(0)).toString(),
+      })),
+      supplierReturns: order.supplierReturns.map((supplierReturn) => this.toReturnSummary(supplierReturn)),
+    };
+  }
+
+  async listReturns(
+    organizationId: string,
+    orderId: string,
+    query: ReturnHistoryQueryDto,
+  ): Promise<SupplierReturnHistoryResponse> {
+    const order = await this.prisma.purchaseOrder.findFirst({
+      where: { id: orderId, organizationId },
+      select: { id: true },
+    });
+    if (!order) throw new NotFoundException('Purchase order not found.');
+
+    const where = { organizationId, purchaseOrderId: orderId };
+    const [returns, total] = await Promise.all([
+      this.prisma.supplierReturn.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * this.returnHistoryLimit,
+        take: this.returnHistoryLimit,
+        include: { items: { select: { purchaseOrderItemId: true, quantity: true } } },
+      }),
+      this.prisma.supplierReturn.count({ where }),
+    ]);
+    return {
+      data: returns.map((item) => this.toReturnSummary(item)),
+      meta: {
+        page: query.page,
+        limit: this.returnHistoryLimit,
+        total,
+        totalPages: Math.ceil(total / this.returnHistoryLimit),
+      },
+    };
+  }
+
+  private toReturnSummary(supplierReturn: {
+    id: string;
+    returnNumber: string;
+    status: string;
+    reason: string | null;
+    createdAt: Date;
+    items: Array<{ purchaseOrderItemId: string; quantity: Prisma.Decimal }>;
+  }): SupplierReturnSummary {
+    return {
+      id: supplierReturn.id,
+      returnNumber: supplierReturn.returnNumber,
+      status: supplierReturn.status,
+      reason: supplierReturn.reason,
+      createdAt: supplierReturn.createdAt.toISOString(),
+      items: supplierReturn.items.map((item) => ({
+        purchaseOrderItemId: item.purchaseOrderItemId,
+        quantity: item.quantity.toString(),
       })),
     };
   }

@@ -7,13 +7,17 @@ import { InventoryService } from '../inventory/inventory.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { ListSalesOrdersQueryDto } from './dto/list-sales-orders-query.dto';
 import { SalesOrderListResponse } from './types/sales-order-list-response.type';
+import { ReturnHistoryQueryDto } from '../common/dto/return-history-query.dto';
 import {
+  CustomerReturnHistoryResponse,
+  CustomerReturnSummary,
   SalesOrderDetailResponse,
   SalesOrderResponse,
 } from './types/sales-order-response.type';
 
 @Injectable()
 export class SalesOrdersService {
+  private readonly returnHistoryLimit = 5;
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
@@ -96,7 +100,8 @@ export class SalesOrdersService {
           },
         },
         customerReturns: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: this.returnHistoryLimit,
           include: { items: { select: { productId: true, quantity: true } } },
         },
       },
@@ -105,6 +110,16 @@ export class SalesOrdersService {
     if (!order) {
       throw new NotFoundException('Sales order not found.');
     }
+
+    const returnWhere = { organizationId, salesOrderId: orderId };
+    const [customerReturnCount, returnedQuantities] = await Promise.all([
+      this.prisma.customerReturn.count({ where: returnWhere }),
+      this.prisma.customerReturnItem.groupBy({
+        by: ['productId'],
+        where: { customerReturn: { is: { ...returnWhere, status: 'COMPLETED' } } },
+        _sum: { quantity: true },
+      }),
+    ]);
 
     return {
       ...this.toResponse(order),
@@ -117,16 +132,65 @@ export class SalesOrdersService {
             issuedAt: order.invoice.issuedAt.toISOString(),
           }
         : null,
-      customerReturns: order.customerReturns.map((customerReturn) => ({
-        id: customerReturn.id,
-        returnNumber: customerReturn.returnNumber,
-        status: customerReturn.status,
-        reason: customerReturn.reason,
-        createdAt: customerReturn.createdAt.toISOString(),
-        items: customerReturn.items.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity.toString(),
-        })),
+      customerReturnCount,
+      returnedQuantities: returnedQuantities.map((item) => ({
+        productId: item.productId,
+        quantity: (item._sum.quantity ?? new Prisma.Decimal(0)).toString(),
+      })),
+      customerReturns: order.customerReturns.map((customerReturn) => this.toReturnSummary(customerReturn)),
+    };
+  }
+
+  async listReturns(
+    organizationId: string,
+    orderId: string,
+    query: ReturnHistoryQueryDto,
+  ): Promise<CustomerReturnHistoryResponse> {
+    const order = await this.prisma.salesOrder.findFirst({
+      where: { id: orderId, organizationId },
+      select: { id: true },
+    });
+    if (!order) throw new NotFoundException('Sales order not found.');
+
+    const where = { organizationId, salesOrderId: orderId };
+    const [returns, total] = await Promise.all([
+      this.prisma.customerReturn.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * this.returnHistoryLimit,
+        take: this.returnHistoryLimit,
+        include: { items: { select: { productId: true, quantity: true } } },
+      }),
+      this.prisma.customerReturn.count({ where }),
+    ]);
+    return {
+      data: returns.map((item) => this.toReturnSummary(item)),
+      meta: {
+        page: query.page,
+        limit: this.returnHistoryLimit,
+        total,
+        totalPages: Math.ceil(total / this.returnHistoryLimit),
+      },
+    };
+  }
+
+  private toReturnSummary(customerReturn: {
+    id: string;
+    returnNumber: string;
+    status: string;
+    reason: string | null;
+    createdAt: Date;
+    items: Array<{ productId: string; quantity: Prisma.Decimal }>;
+  }): CustomerReturnSummary {
+    return {
+      id: customerReturn.id,
+      returnNumber: customerReturn.returnNumber,
+      status: customerReturn.status,
+      reason: customerReturn.reason,
+      createdAt: customerReturn.createdAt.toISOString(),
+      items: customerReturn.items.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity.toString(),
       })),
     };
   }

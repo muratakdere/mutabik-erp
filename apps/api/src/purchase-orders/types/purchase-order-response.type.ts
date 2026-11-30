@@ -40,12 +40,21 @@ export interface PurchaseOrderDetailResponse extends PurchaseOrderResponse {
     grandTotal: string;
     issuedAt: string;
   } | null;
-  supplierReturns: Array<{
-    id: string;
-    returnNumber: string;
-    status: string;
-    reason: string | null;
-    createdAt: string;
-    items: Array<{ purchaseOrderItemId: string; quantity: string }>;
-  }>;
+  supplierReturnCount: number;
+  returnedQuantities: Array<{ purchaseOrderItemId: string; quantity: string }>;
+  supplierReturns: SupplierReturnSummary[];
+}
+
+export interface SupplierReturnSummary {
+  id: string;
+  returnNumber: string;
+  status: string;
+  reason: string | null;
+  createdAt: string;
+  items: Array<{ purchaseOrderItemId: string; quantity: string }>;
+}
+
+export interface SupplierReturnHistoryResponse {
+  data: SupplierReturnSummary[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
 }

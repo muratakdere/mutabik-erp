@@ -75,6 +75,8 @@ describe('SalesOrdersService', () => {
     };
     const prisma = {
       salesOrder: { findFirst: jest.fn().mockResolvedValue(detailOrder) },
+      customerReturn: { count: jest.fn().mockResolvedValue(9) },
+      customerReturnItem: { groupBy: jest.fn().mockResolvedValue([{ productId: 'product_1', _sum: { quantity: new Prisma.Decimal('2') } }]) },
     } as unknown as PrismaService;
     const service = new SalesOrdersService(
       prisma,
@@ -100,7 +102,8 @@ describe('SalesOrdersService', () => {
           },
         },
         customerReturns: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 5,
           include: { items: { select: { productId: true, quantity: true } } },
         },
       },
@@ -115,8 +118,13 @@ describe('SalesOrdersService', () => {
         status: 'COMPLETED',
         items: [{ productId: 'product_1', quantity: '1' }],
       }],
+      customerReturnCount: 9,
+      returnedQuantities: [{ productId: 'product_1', quantity: '2' }],
       items: [{ productSku: 'SKU-001', quantity: '2', unitPrice: '10' }],
     });
+    expect(prisma.customerReturnItem.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      where: { customerReturn: { is: { organizationId: 'org_1', salesOrderId: 'order_1', status: 'COMPLETED' } } },
+    }));
   });
 
   it('treats a sales order from another organization as not found', async () => {
@@ -133,6 +141,37 @@ describe('SalesOrdersService', () => {
     expect(prisma.salesOrder.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'foreign_order', organizationId: 'org_1' },
     }));
+  });
+
+  it('loads only five older returns from the requested organization and order', async () => {
+    const prisma = {
+      salesOrder: { findFirst: jest.fn().mockResolvedValue({ id: 'order_1' }) },
+      customerReturn: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'return_older', returnNumber: 'RET-OLDER', status: 'COMPLETED', reason: null, createdAt: new Date('2026-11-20T10:00:00Z'), items: [{ productId: 'product_1', quantity: new Prisma.Decimal('2') }] }]),
+        count: jest.fn().mockResolvedValue(12),
+      },
+    } as unknown as PrismaService;
+    const service = new SalesOrdersService(prisma, {} as InventoryService, {} as AuditLogsService);
+
+    const result = await service.listReturns('org_1', 'order_1', { page: 2 });
+
+    expect(prisma.customerReturn.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { organizationId: 'org_1', salesOrderId: 'order_1' },
+      skip: 5,
+      take: 5,
+    }));
+    expect(result).toMatchObject({ data: [{ returnNumber: 'RET-OLDER', items: [{ quantity: '2' }] }], meta: { page: 2, limit: 5, total: 12, totalPages: 3 } });
+  });
+
+  it('does not list returns for an order outside the organization', async () => {
+    const prisma = {
+      salesOrder: { findFirst: jest.fn().mockResolvedValue(null) },
+      customerReturn: { findMany: jest.fn(), count: jest.fn() },
+    } as unknown as PrismaService;
+    const service = new SalesOrdersService(prisma, {} as InventoryService, {} as AuditLogsService);
+
+    await expect(service.listReturns('org_1', 'foreign_order', { page: 1 })).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.customerReturn.findMany).not.toHaveBeenCalled();
   });
 
   it('lists tenant-scoped sales orders with status/search filters and pagination', async () => {

@@ -520,7 +520,7 @@ model SupplierReturn {
   updatedAt       DateTime             @updatedAt
 
   @@unique([organizationId, returnNumber])
-  @@index([organizationId, purchaseOrderId, createdAt])
+  @@index([organizationId, purchaseOrderId, createdAt, id], map: "supplier_returns_org_order_created_id_idx")
   @@index([organizationId, status])
   @@map("supplier_returns")
 }
@@ -671,6 +671,7 @@ model CustomerReturn {
 
   @@unique([organizationId, returnNumber])
   @@index([organizationId, salesOrderId])
+  @@index([organizationId, salesOrderId, createdAt, id])
   @@index([organizationId, status])
   @@map("customer_returns")
 }

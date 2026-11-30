@@ -391,7 +391,9 @@ Uses:
 
 V1 decision:
 
-- Returns can be implemented after purchasing and sales are stable.
+- Customer and supplier returns are implemented as stock movements. An existing invoice amount is unchanged by a stock return.
+- Order detail responses contain the five newest return records, the total return count, and per-item returned quantity totals. Quantity totals include all completed returns, not only the visible history page.
+- `GET /api/sales-orders/:id/returns?page=N` and `GET /api/purchase-orders/:id/supplier-returns?page=N` return five records and pagination metadata. Both require the corresponding read permission and an active organization membership. The web BFF forwards these requests through the server-side session.
 
 ### invoicing
 

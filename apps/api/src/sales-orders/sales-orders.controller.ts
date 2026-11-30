@@ -9,10 +9,12 @@ import { CurrentOrganization } from '../organizations/current-organization.decor
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
+import { ReturnHistoryQueryDto } from '../common/dto/return-history-query.dto';
 import { ListSalesOrdersQueryDto } from './dto/list-sales-orders-query.dto';
 import { SalesOrdersService } from './sales-orders.service';
 import { SalesOrderListResponse } from './types/sales-order-list-response.type';
 import {
+  CustomerReturnHistoryResponse,
   SalesOrderDetailResponse,
   SalesOrderResponse,
 } from './types/sales-order-response.type';
@@ -40,6 +42,17 @@ export class SalesOrdersController {
     @CurrentOrganization() organization: OrganizationContext,
   ): Promise<SalesOrderDetailResponse> {
     return this.salesOrdersService.getOrder(organization.id, orderId);
+  }
+
+  @Get(':id/returns')
+  @RequirePermissions(PERMISSIONS.SALES_READ)
+  @UseGuards(PermissionsGuard)
+  listReturns(
+    @Param('id') orderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ReturnHistoryQueryDto,
+  ): Promise<CustomerReturnHistoryResponse> {
+    return this.salesOrdersService.listReturns(organization.id, orderId, query);
   }
 
   @Patch(':id/ship')

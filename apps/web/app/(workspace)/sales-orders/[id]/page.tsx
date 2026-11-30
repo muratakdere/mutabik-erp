@@ -45,6 +45,8 @@ type SalesOrderDetail = {
     createdAt: string;
     items: Array<{ productId: string; quantity: string }>;
   }>;
+  customerReturnCount: number;
+  returnedQuantities: Array<{ productId: string; quantity: string }>;
 };
 type PageState =
   | { key: string; status: 'error'; message: string }
@@ -66,6 +68,7 @@ const statusStyles: Record<SalesOrderStatus, string> = {
 };
 const money = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
 const quantityFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
+const returnDateFormat = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 function getErrorMessage(body: unknown) {
   if (!body || typeof body !== 'object' || !('message' in body)) return 'Satış siparişi alınamadı.';
@@ -119,7 +122,7 @@ export default function SalesOrderDetailPage() {
             <button className="mt-2 font-semibold underline" onClick={() => setRetryKey((value) => value + 1)} type="button">Tekrar dene</button>
           </div>
         ) : (
-          <OrderDetails order={current.order} onOrderUpdated={() => setRetryKey((value) => value + 1)} />
+          <OrderDetails key={requestKey} order={current.order} onOrderUpdated={() => setRetryKey((value) => value + 1)} />
         )}
       </div>
     </div>
@@ -128,6 +131,13 @@ export default function SalesOrderDetailPage() {
 
 function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOrderUpdated: () => void }) {
   const returnDialogRef = useRef<HTMLDialogElement>(null);
+  const historyAbortRef = useRef<AbortController | null>(null);
+  const [returnHistory, setReturnHistory] = useState(order.customerReturns);
+  const [returnHistoryTotal, setReturnHistoryTotal] = useState(order.customerReturnCount);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  useEffect(() => () => historyAbortRef.current?.abort(), []);
   useEffect(() => {
     if (window.location.hash === '#sales-invoice' && order.invoice) {
       document.getElementById('sales-invoice')?.scrollIntoView({ block: 'start' });
@@ -147,6 +157,26 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
   const [returnReason, setReturnReason] = useState('');
   const [isCreatingReturn, setIsCreatingReturn] = useState(false);
   const [returnError, setReturnError] = useState('');
+
+  async function loadReturnPage(page: number) {
+    if (isLoadingHistory) return;
+    const controller = new AbortController();
+    historyAbortRef.current = controller;
+    setIsLoadingHistory(true);
+    setHistoryError('');
+    try {
+      const response = await fetch(`/api/sales-orders/${encodeURIComponent(order.id)}/returns?page=${page}`, { cache: 'no-store', signal: controller.signal });
+      const body = await response.json().catch(() => null) as { data?: SalesOrderDetail['customerReturns']; meta?: { total: number } } | null;
+      if (!response.ok || !body || !Array.isArray(body.data) || !body.meta) throw new Error(getErrorMessage(body));
+      setReturnHistory(body.data);
+      setReturnHistoryTotal(body.meta.total);
+      setHistoryPage(page);
+    } catch (cause) {
+      if (!controller.signal.aborted) setHistoryError(cause instanceof Error ? cause.message : 'İade geçmişi alınamadı.');
+    } finally {
+      if (!controller.signal.aborted) setIsLoadingHistory(false);
+    }
+  }
   const steps = ['Taslak', 'Onay', 'Sevkiyat', 'Fatura'];
   const activeStep = order.status === 'INVOICED' ? 4
     : order.status === 'SHIPPED' ? 3
@@ -226,11 +256,8 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
   }
 
   const returnedByProduct = new Map<string, number>();
-  for (const customerReturn of order.customerReturns ?? []) {
-    if (customerReturn.status !== 'COMPLETED') continue;
-    for (const item of customerReturn.items) {
-      returnedByProduct.set(item.productId, (returnedByProduct.get(item.productId) ?? 0) + Math.round(Number(item.quantity) * 1000));
-    }
+  for (const item of order.returnedQuantities) {
+    returnedByProduct.set(item.productId, Math.round(Number(item.quantity) * 1000));
   }
   const hasReturnableItems = order.items.some((item) =>
     Math.round(Number(item.quantity) * 1000) > (returnedByProduct.get(item.productId) ?? 0),
@@ -423,7 +450,7 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
         <details className="group mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-sm font-semibold text-slate-900">
             <span>Müşteri iadeleri</span>
-            <span className="flex items-center gap-2 text-xs font-medium text-slate-500">{order.customerReturns?.length ?? 0} kayıt · {hasReturnableItems ? 'İade edilebilir ürün var' : 'İade edilecek miktar kalmadı'} <span aria-hidden="true" className="text-lg leading-none group-open:rotate-180">⌄</span></span>
+            <span className="flex items-center gap-2 text-xs font-medium text-slate-500">{returnHistoryTotal} kayıt · {hasReturnableItems ? 'İade edilebilir ürün var' : 'İade edilecek miktar kalmadı'} <span aria-hidden="true" className="text-lg leading-none group-open:rotate-180">⌄</span></span>
           </summary>
           <div className="mt-4 border-t border-slate-100 pt-4">
           <p className="text-sm text-slate-600">Bu işlem stok iadesidir: Ürünler sevk deposuna geri alınır. Varsa fatura tutarı değişmez; bu işlem parasal iade oluşturmaz.</p>
@@ -451,23 +478,30 @@ function OrderDetails({ order, onOrderUpdated }: { order: SalesOrderDetail; onOr
           ) : (
             <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); returnDialogRef.current?.showModal(); }} type="button">Yeni iade kaydet</button>
           )}
-          {order.customerReturns?.length ? (
+          {returnHistoryTotal > 0 ? (
             <div className="mt-4 border-t border-slate-100 pt-3">
-              <h3 className="text-sm font-semibold text-slate-800">İade geçmişi · {order.customerReturns.length} kayıt</h3>
+              <h3 className="text-sm font-semibold text-slate-800">İade geçmişi · {returnHistoryTotal} kayıt</h3>
               <ul className="mt-3 space-y-2">
-                {order.customerReturns.map((customerReturn) => (
+                {returnHistory.map((customerReturn) => (
                     <li className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900" key={customerReturn.id}>
-                      <p className="font-medium">{customerReturn.returnNumber} · {new Date(customerReturn.createdAt).toLocaleDateString('tr-TR')}</p>
-                      <ul className="mt-1 space-y-1 text-xs text-slate-600">
+                      <p className="text-xs text-slate-500">{returnDateFormat.format(new Date(customerReturn.createdAt))}</p>
+                      <ul className="mt-1 space-y-1 text-sm font-medium text-slate-900">
                         {customerReturn.items.map((returnItem) => {
                           const orderItem = order.items.find((item) => item.productId === returnItem.productId);
-                          return <li key={returnItem.productId}>{orderItem?.productName ?? 'Ürün'} · İade edilen: {quantityFormat.format(Number(returnItem.quantity))}{orderItem ? ` · Birim: ${orderItem.unit}` : ''}</li>;
+                          return <li key={returnItem.productId}>{orderItem?.productName ?? 'Ürün'} · {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
                         })}
                       </ul>
                       {customerReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {customerReturn.reason}</p> : null}
+                      <p className="mt-1 text-xs text-slate-500">Kayıt no: {customerReturn.returnNumber}</p>
                     </li>
                 ))}
               </ul>
+              {historyError ? <p className="mt-3 text-sm text-red-700" role="alert">{historyError}</p> : null}
+              {returnHistoryTotal > 5 ? <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                <button className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700 disabled:opacity-50" disabled={isLoadingHistory || historyPage === 1} onClick={() => void loadReturnPage(historyPage - 1)} type="button">Önceki</button>
+                <span>Sayfa {historyPage} / {Math.ceil(returnHistoryTotal / 5)}</span>
+                <button className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700 disabled:opacity-50" disabled={isLoadingHistory || historyPage >= Math.ceil(returnHistoryTotal / 5)} onClick={() => void loadReturnPage(historyPage + 1)} type="button">{isLoadingHistory ? 'Yükleniyor...' : 'Sonraki'}</button>
+              </div> : null}
             </div>
           ) : null}
           </div>

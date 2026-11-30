@@ -11,8 +11,10 @@ import { CurrentOrganization } from '../organizations/current-organization.decor
 import { OrganizationContextGuard } from '../organizations/organization-context.guard';
 import { OrganizationContext } from '../organizations/types/organization-context.type';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
+import { ReturnHistoryQueryDto } from '../common/dto/return-history-query.dto';
 import { ListPurchaseOrdersQueryDto } from './dto/list-purchase-orders-query.dto';
 import {
+  SupplierReturnHistoryResponse,
   PurchaseOrderDetailResponse,
   PurchaseOrderResponse,
 } from './types/purchase-order-response.type';
@@ -42,6 +44,17 @@ export class PurchaseOrdersController {
     @CurrentOrganization() organization: OrganizationContext,
   ): Promise<PurchaseOrderDetailResponse> {
     return this.purchaseOrdersService.getOrder(organization.id, orderId);
+  }
+
+  @Get(':id/supplier-returns')
+  @RequirePermissions(PERMISSIONS.PURCHASE_READ)
+  @UseGuards(PermissionsGuard)
+  listReturns(
+    @Param('id') orderId: string,
+    @CurrentOrganization() organization: OrganizationContext,
+    @Query() query: ReturnHistoryQueryDto,
+  ): Promise<SupplierReturnHistoryResponse> {
+    return this.purchaseOrdersService.listReturns(organization.id, orderId, query);
   }
 
   @Patch(':id/approve')
