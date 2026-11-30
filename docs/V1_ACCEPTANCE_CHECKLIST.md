@@ -13,7 +13,8 @@ Bu sonuçlar aşağıdaki tarayıcı akışının tamamlandığı anlamına gelm
 
 ## Bulunan arayüz eksikleri
 
-- VIEWER, müşteri iadesi düğmesini görebiliyordu; API işlemi `403` ile engelledi. Satış ve satın alma detayları artık düğmeyi backend'in gönderdiği `canCreateReturn` bilgisine göre gösteriyor. Tarayıcıda yeniden doğrulama bekleniyor.
+- VIEWER, müşteri iadesi düğmesini görebiliyordu; API işlemi `403` ile engelledi. Satış ve satın alma detayları artık düğmeyi backend'in gönderdiği `canCreateReturn` bilgisine göre gösteriyor. VIEWER ile tarayıcıda yeniden doğrulandı.
+- Başka şirketin siparişi açıldığında API kaydı göstermedi; web ekranda İngilizce `Sales order not found` mesajını gösteriyordu. Satış ve satın alma detaylarındaki `404` mesajı Türkçeleştirildi; tarayıcıda yeniden doğrulama bekleniyor.
 
 ## Tek ürünle işletme senaryosu
 
@@ -36,8 +37,8 @@ Başlangıç: Yeni, aktif bir ürün oluştur. Örnek: SKU `V1-KONTROL-20261130`
 
 | Kontrol | Beklenen sonuç | Durum |
 | --- | --- | --- |
-| Yetkisiz rol mevcut siparişte müşteri iadesi dener | `403`; iade kaydı ve stok değişmez | [ ] |
-| Başka şirkete ait sipariş bağlantısı açılır | Kayıt gösterilmez | [ ] |
+| Yetkisiz rol mevcut siparişte müşteri iadesi dener | `403`; iade kaydı ve stok değişmez | [x] |
+| Başka şirkete ait sipariş bağlantısı açılır | Kayıt gösterilmez | [x] |
 | Oturum kapanır ve korunan sayfa açılır | Giriş ekranına yönlendirilir | [x] |
 | İade geçmişinde 5'ten fazla kayıt bulunur | Sayfalar beşer kayıt gösterir; toplam iade miktarı tüm kayıtları kapsar | [ ] |
 | Rapor CSV dosyası içe aktarılır | Türkçe karakterler ve sütunlar doğru görünür | [ ] |

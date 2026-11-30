@@ -117,6 +117,7 @@ export default function PurchaseOrderDetailPage() {
           | PurchaseOrderDetail
           | { message?: string | string[] }
           | null;
+        if (response.status === 404) throw new Error('Satın alma siparişi bulunamadı.');
         if (
           !response.ok || !body || !('items' in body) ||
           !Array.isArray(body.items) || !('supplier' in body) || !('warehouse' in body)

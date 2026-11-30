@@ -95,6 +95,7 @@ export default function SalesOrderDetailPage() {
           signal: controller.signal,
         });
         const body = await response.json().catch(() => null) as SalesOrderDetail | { message?: string | string[] } | null;
+        if (response.status === 404) throw new Error('Satış siparişi bulunamadı.');
         if (!response.ok || !body || !('items' in body) || !Array.isArray(body.items) || !('customer' in body) || !('warehouse' in body)) {
           throw new Error(getErrorMessage(body));
         }
