@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { OrderWorkflow } from '@/app/components/order-workflow';
 import { useAuth } from '../../../providers';
@@ -173,6 +173,7 @@ function OrderDetails({
   order: PurchaseOrderDetail;
   onOrderUpdated: () => void;
 }) {
+  const returnDialogRef = useRef<HTMLDialogElement>(null);
   const [isConfirmingApproval, setIsConfirmingApproval] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -182,7 +183,6 @@ function OrderDetails({
   const [invoiceError, setInvoiceError] = useState('');
   const [returnQuantities, setReturnQuantities] = useState<Record<string, string>>({});
   const [returnReason, setReturnReason] = useState('');
-  const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
   const [isCreatingReturn, setIsCreatingReturn] = useState(false);
   const [returnError, setReturnError] = useState('');
 
@@ -293,9 +293,7 @@ function OrderDetails({
         if (response.status === 409) throw new Error('İade miktarı teslim alınan kalan miktarı aşıyor. Sipariş detayını yenileyip tekrar deneyin.');
         throw new Error(getErrorMessage(body));
       }
-      setIsConfirmingReturn(false);
-      setReturnQuantities({});
-      setReturnReason('');
+      returnDialogRef.current?.close();
       onOrderUpdated();
     } catch (error) {
       setReturnError(error instanceof Error ? error.message : 'Tedarikçi iadesi kaydedilemedi.');
@@ -487,40 +485,29 @@ function OrderDetails({
           </summary>
           <div className="mt-4 border-t border-slate-100 pt-4">
           <p className="text-sm text-slate-600">Bu işlem stok iadesidir: Yalnızca teslim alınmış ürünler iade edilir ve stok siparişin deposundan düşer. Varsa fatura tutarı değişmez; bu işlem parasal iade oluşturmaz.</p>
-          <ul className="mt-3 space-y-1 text-sm text-slate-700">
+          <ul className="mt-3 space-y-2">
             {order.items.map((item) => {
               const received = Math.round(Number(item.receivedQuantity) * 1000);
               const returned = returnedByPurchaseItem.get(item.id) ?? 0;
               const remaining = Math.max(0, received - returned);
-              return <li key={item.id}><span className="font-medium text-slate-900">{item.productName}</span> · Teslim: {quantityFormat.format(received / 1000)} · İade: {quantityFormat.format(returned / 1000)} · İade edilebilir: <strong>{quantityFormat.format(remaining / 1000)} {item.unit}</strong></li>;
+              return <li className="rounded-lg border border-slate-200 bg-slate-50 p-3" key={item.id}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-slate-900">{item.productName}</span>
+                  <span className="text-xs text-slate-600">Birim: {item.unit}</span>
+                </div>
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
+                  <div><dt className="text-xs text-slate-500">Teslim alınan</dt><dd className="font-medium text-slate-900">{quantityFormat.format(received / 1000)}</dd></div>
+                  <div><dt className="text-xs text-slate-500">İade edilen</dt><dd className="font-medium text-slate-900">{quantityFormat.format(returned / 1000)}</dd></div>
+                  <div><dt className="text-xs text-slate-500">İade edilebilir</dt><dd className="font-bold text-slate-900">{quantityFormat.format(remaining / 1000)}</dd></div>
+                </dl>
+                {/^[\d]+(?:[.,][\d]+)?$/.test(item.unit.trim()) ? <p className="mt-2 text-xs text-amber-800">Bu siparişte birim “{item.unit}” olarak kayıtlı. Yeni siparişler için ürün kartını kontrol edin; geçmiş kayıt değişmez.</p> : null}
+              </li>;
             })}
           </ul>
-          {returnError ? <p className="mt-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
           {!hasReturnableItems ? (
             <p className="mt-4 text-sm text-slate-600">Teslim alınan miktarın tamamı tedarikçiye iade edilmiş.</p>
-          ) : !isConfirmingReturn ? (
-            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); setIsConfirmingReturn(true); }} type="button">Yeni iade kaydet</button>
           ) : (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-white p-4">
-              <div className="space-y-3">
-                {order.items.map((item) => {
-                  const remaining = Math.max(0, Math.round(Number(item.receivedQuantity) * 1000) - (returnedByPurchaseItem.get(item.id) ?? 0)) / 1000;
-                  if (remaining <= 0) return null;
-                  return <div className="grid gap-2 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
-                    <label className="text-slate-800" htmlFor={`supplier-return-quantity-${item.id}`}>{item.productName} · teslim alınan kalan {quantityFormat.format(remaining)} {item.unit}</label>
-                    <input id={`supplier-return-quantity-${item.id}`} aria-label={`${item.productName} tedarikçi iade miktarı`} className="block h-10 w-full min-w-0 appearance-auto rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900 shadow-sm" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.id] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.id]: event.target.value }))} />
-                  </div>;
-                })}
-              </div>
-              <label className="mt-4 block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
-                <input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
-              </label>
-              <p className="mt-3 text-xs text-slate-600">İade kaydedildiğinde stok bakiyesi güncellenir.</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" disabled={isCreatingReturn} onClick={() => void createSupplierReturn()} type="button">{isCreatingReturn ? 'İade kaydediliyor...' : 'İadeyi kaydet'}</button>
-                <button className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-950 hover:bg-rose-100" disabled={isCreatingReturn} onClick={() => setIsConfirmingReturn(false)} type="button">Vazgeç</button>
-              </div>
-            </div>
+            <button className="mt-4 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => { setReturnError(''); returnDialogRef.current?.showModal(); }} type="button">Yeni iade kaydet</button>
           )}
           {order.supplierReturns?.length ? (
             <div className="mt-4 border-t border-slate-100 pt-3">
@@ -532,7 +519,7 @@ function OrderDetails({
                       <ul className="mt-1 space-y-1 text-xs text-slate-600">
                         {supplierReturn.items.map((returnItem) => {
                           const orderItem = order.items.find((item) => item.id === returnItem.purchaseOrderItemId);
-                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'}: {quantityFormat.format(Number(returnItem.quantity))} {orderItem?.unit ?? ''}</li>;
+                          return <li key={returnItem.purchaseOrderItemId}>{orderItem?.productName ?? 'Ürün'} · İade edilen: {quantityFormat.format(Number(returnItem.quantity))}{orderItem ? ` · Birim: ${orderItem.unit}` : ''}</li>;
                         })}
                       </ul>
                       {supplierReturn.reason ? <p className="mt-1 text-xs text-slate-600">Neden: {supplierReturn.reason}</p> : null}
@@ -544,6 +531,39 @@ function OrderDetails({
           </div>
         </details>
       ) : null}
+
+      <dialog
+        aria-labelledby="supplier-return-dialog-title"
+        className="fixed inset-0 m-auto max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50"
+        onCancel={(event) => { if (isCreatingReturn) event.preventDefault(); }}
+        onClose={() => { setReturnQuantities({}); setReturnReason(''); setReturnError(''); }}
+        ref={returnDialogRef}
+      >
+        <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
+          <h2 className="text-lg font-semibold" id="supplier-return-dialog-title">Tedarikçiye iade kaydet</h2>
+          <p className="mt-1 text-sm text-slate-600">Yalnızca teslim alınan ürünler iade edilir. Stok siparişin deposundan düşer; varsa fatura tutarı değişmez.</p>
+        </div>
+        <form className="space-y-4 p-5 sm:p-6" noValidate onSubmit={(event) => { event.preventDefault(); void createSupplierReturn(); }}>
+          <div className="space-y-3">
+            {order.items.map((item) => {
+              const remaining = Math.max(0, Math.round(Number(item.receivedQuantity) * 1000) - (returnedByPurchaseItem.get(item.id) ?? 0)) / 1000;
+              if (remaining <= 0) return null;
+              return <div className="grid gap-2 text-sm sm:grid-cols-[1fr_180px] sm:items-center" key={item.id}>
+                <label className="text-slate-800" htmlFor={`supplier-return-quantity-${item.id}`}>{item.productName} · İade edilebilir: {quantityFormat.format(remaining)} · Birim: {item.unit}</label>
+                <input id={`supplier-return-quantity-${item.id}`} aria-label={`${item.productName} tedarikçi iade miktarı`} className="block h-10 w-full min-w-0 rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900 shadow-sm" type="number" min="0" max={remaining} step="0.001" value={returnQuantities[item.id] ?? ''} onChange={(event) => setReturnQuantities((current) => ({ ...current, [item.id]: event.target.value }))} />
+              </div>;
+            })}
+          </div>
+          <label className="block text-sm font-medium text-slate-700">İade nedeni (isteğe bağlı)
+            <input className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
+          </label>
+          {returnError ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{returnError}</p> : null}
+          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+            <button className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={isCreatingReturn} onClick={() => returnDialogRef.current?.close()} type="button">Vazgeç</button>
+            <button className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" disabled={isCreatingReturn} type="submit">{isCreatingReturn ? 'İade kaydediliyor...' : 'İadeyi kaydet'}</button>
+          </div>
+        </form>
+      </dialog>
 
     </>
   );
