@@ -198,6 +198,18 @@ Open the verification message and click its link. Review the signup details, cho
 
 For production, use [Resend SMTP](https://resend.com/docs/send-with-smtp): `EMAIL_SMTP_HOST=smtp.resend.com`, `EMAIL_SMTP_PORT=465`, and `EMAIL_SMTP_USER=resend`. Set `EMAIL_SMTP_PASSWORD` to a Resend API key through the deployment secrets manager. [Verify the sending domain](https://resend.com/docs/dashboard/domains/introduction), set `EMAIL_FROM` to an address at that domain, and set `WEB_BASE_URL` to the public HTTPS web origin. Local development continues to use Mailpit. Never put production credentials in `.env.example` or commit them.
 
+To test Resend from the local Docker API, create a Resend API key with **Sending access**, restricted to the verified domain if available. Add these values to your ignored local `.env` (do not share or commit the key):
+
+```dotenv
+API_EMAIL_SMTP_HOST=smtp.resend.com
+API_EMAIL_SMTP_PORT=465
+EMAIL_SMTP_USER=resend
+EMAIL_SMTP_PASSWORD=<your Resend API key>
+EMAIL_FROM="Mutabık <no-reply@mutabik.site>"
+```
+
+`API_EMAIL_SMTP_HOST` and `API_EMAIL_SMTP_PORT` override the Docker API's Mailpit defaults. Recreate the API container with `docker compose up -d --no-deps --force-recreate api`; then send a verification email to an address you control. Keep the local `WEB_BASE_URL` when opening its link on the same computer. Remove the two `API_EMAIL_SMTP_*` overrides and recreate the API container to return to Mailpit. Production deployments set `EMAIL_SMTP_HOST` and `EMAIL_SMTP_PORT` directly, without the Compose-specific overrides.
+
 The API validates critical environment settings at startup. `JWT_SECRET` is required in every environment; production requires a non-placeholder value of at least 32 characters, `DATABASE_URL`, `REDIS_URL`, `FRONTEND_ORIGINS`, an HTTPS `WEB_BASE_URL`, and complete SMTP settings (`EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM`). Local Mailpit settings are rejected in production. Generate a random JWT secret and keep it with the other production values in the deployment secrets/configuration service. The sample local JWT secret must never be used in production.
 
 Start the API with the local infrastructure:

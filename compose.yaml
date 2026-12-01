@@ -14,8 +14,8 @@ services:
       REDIS_URL: "redis://redis:6379"
       NODE_ENV: ${NODE_ENV:-development}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:3001}
-      EMAIL_SMTP_HOST: mailpit
-      EMAIL_SMTP_PORT: 1025
+      EMAIL_SMTP_HOST: ${API_EMAIL_SMTP_HOST:-mailpit}
+      EMAIL_SMTP_PORT: ${API_EMAIL_SMTP_PORT:-1025}
       EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
       EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-Mutabık <no-reply@mutabik.local>}
