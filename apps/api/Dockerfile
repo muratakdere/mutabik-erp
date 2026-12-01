@@ -15,6 +15,19 @@ RUN npx prisma generate --schema apps/api/prisma/schema.prisma
 RUN npm run build:api
 RUN npm run build:seed -w @mutabik/api
 
+FROM node:24-alpine AS migrator
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+
+RUN npm ci
+
+COPY apps/api/prisma apps/api/prisma
+
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy", "--schema", "apps/api/prisma/schema.prisma"]
+
 FROM node:24-alpine AS runner
 
 WORKDIR /app

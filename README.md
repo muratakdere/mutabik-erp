@@ -162,11 +162,19 @@ npm run prisma:migrate:dev -w @mutabik/api
 
 If Prisma on the Windows host cannot authenticate against Docker PostgreSQL, run the migration from the Docker network as a temporary local workaround.
 
-Apply committed migrations in deployment environments:
+Apply committed migrations from a development shell when needed:
 
 ```bash
 npm run prisma:migrate:deploy -w @mutabik/api
 ```
+
+The production API image does not include the Prisma CLI. Build the one-off `migrator` target from the same commit as the API image:
+
+```bash
+docker build --target migrator -t mutabik-api-migrator -f apps/api/Dockerfile .
+```
+
+In the deployment pipeline, run that image once with `DATABASE_URL` supplied by the deployment secret store and network access to PostgreSQL. Its default command is `prisma migrate deploy`; wait for a successful exit before updating API containers. Never run migrations or the demo seed from every API startup. Review migration compatibility and database backups before applying schema changes to production.
 
 Create a local environment file:
 
