@@ -225,7 +225,7 @@ Expected response:
 }
 ```
 
-`GET /api/health` is a liveness check. `GET /api/health/ready` additionally runs a PostgreSQL query and returns HTTP 503 when the database is unavailable. Health routes bypass API rate limiting so they can still report status during a Redis outage. The readiness route does not yet check Redis; do not use it as the production load balancer health check until that dependency is covered.
+`GET /api/health` is a liveness check. `GET /api/health/ready` checks PostgreSQL and Redis and returns HTTP 503 when either dependency is unavailable. Docker Compose uses the readiness route for API health. Health routes bypass API rate limiting so they can still report status during a Redis outage. The Redis health connection closes when NestJS shuts down.
 
 Register endpoint:
 
