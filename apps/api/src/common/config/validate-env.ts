@@ -19,10 +19,40 @@ export function validateEnvironment(config: Record<string, unknown>) {
     for (const key of [
       'DATABASE_URL',
       'REDIS_URL',
-      'WEB_BASE_URL',
       'FRONTEND_ORIGINS',
     ]) {
       required(config, key);
+    }
+
+    const webBaseUrl = required(config, 'WEB_BASE_URL');
+    let webUrl: URL;
+    try {
+      webUrl = new URL(webBaseUrl);
+    } catch {
+      throw new Error('Production WEB_BASE_URL must be a valid HTTPS URL.');
+    }
+    if (
+      webUrl.protocol !== 'https:' ||
+      ['localhost', '127.0.0.1', '[::1]'].includes(webUrl.hostname)
+    ) {
+      throw new Error('Production WEB_BASE_URL must be a valid HTTPS URL.');
+    }
+
+    const smtpHost = required(config, 'EMAIL_SMTP_HOST').toLowerCase();
+    if (['localhost', '127.0.0.1', '::1', 'mailpit'].includes(smtpHost)) {
+      throw new Error('Production EMAIL_SMTP_HOST must be an external mail server.');
+    }
+
+    const smtpPort = Number(required(config, 'EMAIL_SMTP_PORT'));
+    if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65_535) {
+      throw new Error('EMAIL_SMTP_PORT must be a valid TCP port.');
+    }
+
+    required(config, 'EMAIL_SMTP_USER');
+    required(config, 'EMAIL_SMTP_PASSWORD');
+    const sender = required(config, 'EMAIL_FROM');
+    if (sender.toLowerCase().includes('@mutabik.local')) {
+      throw new Error('Production EMAIL_FROM must not use the local sender domain.');
     }
   }
 
