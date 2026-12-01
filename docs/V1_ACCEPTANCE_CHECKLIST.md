@@ -40,9 +40,11 @@ Başlangıç: Yeni, aktif bir ürün oluştur. Örnek: SKU `V1-KONTROL-20261130`
 | Yetkisiz rol mevcut siparişte müşteri iadesi dener | `403`; iade kaydı ve stok değişmez | [x] |
 | Başka şirkete ait sipariş bağlantısı açılır | Kayıt gösterilmez | [x] |
 | Oturum kapanır ve korunan sayfa açılır | Giriş ekranına yönlendirilir | [x] |
-| İade geçmişinde 5'ten fazla kayıt bulunur | Sayfalar beşer kayıt gösterir; toplam iade miktarı tüm kayıtları kapsar | [ ] |
-| Rapor CSV dosyası içe aktarılır | Türkçe karakterler ve sütunlar doğru görünür | [ ] |
+| İade geçmişinde 5'ten fazla kayıt bulunur | Sayfalar beşer kayıt gösterir; toplam iade miktarı tüm kayıtları kapsar | [x] |
+| Rapor CSV dosyası içe aktarılır | Güncel test hareketleri, Türkçe karakterler ve sütunlar doğru görünür | [x] |
 
 ## Kabulden sonraki production kontrolü
+
+Fonksiyonel V1 kabul kontrolleri 1 Aralık 2026'da tamamlandı.
 
 Gerçek kullanıcı akışı tamamlandıktan sonra dağıtım, secrets, production e-posta, yedekleme/geri yükleme, izleme, güvenlik ve hata senaryoları ayrıca gözden geçirilir. Bu liste production onayı yerine geçmez.
