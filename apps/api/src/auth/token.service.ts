@@ -12,12 +12,16 @@ export interface AccessTokenPayload extends JwtPayload {
 export class TokenService {
   constructor(private readonly configService: ConfigService) {}
 
-  createAccessToken(userId: string, authVersion: number): string {
-    const secret =
-      this.configService.get<string>('JWT_SECRET') ??
-      'local-development-only-secret';
+  private getJwtSecret(): string {
+    const secret = this.configService.get<string>('JWT_SECRET');
+    if (!secret?.trim()) {
+      throw new Error('JWT_SECRET is required.');
+    }
+    return secret;
+  }
 
-    return sign({ sub: userId, authVersion }, secret, { expiresIn: '15m' });
+  createAccessToken(userId: string, authVersion: number): string {
+    return sign({ sub: userId, authVersion }, this.getJwtSecret(), { expiresIn: '15m' });
   }
 
   createRefreshToken(): string {
@@ -53,10 +57,7 @@ export class TokenService {
   }
 
   verifyAccessToken(token: string): AccessTokenPayload {
-    const secret =
-      this.configService.get<string>('JWT_SECRET') ??
-      'local-development-only-secret';
-    const payload = verify(token, secret);
+    const payload = verify(token, this.getJwtSecret());
 
     if (
       typeof payload === 'string' ||

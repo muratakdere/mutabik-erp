@@ -23,6 +23,11 @@ describe('TokenService', () => {
     expect(service.verifyAccessToken(token)).toEqual(expect.objectContaining({ sub: 'user_1', authVersion: 2 }));
   });
 
+  it('refuses to sign a token without a JWT secret', () => {
+    const service = new TokenService({ get: () => undefined } as unknown as ConfigService);
+    expect(() => service.createAccessToken('user_1', 0)).toThrow('JWT_SECRET is required.');
+  });
+
   it('hashes a refresh token deterministically', () => {
     const service = new TokenService(configService);
 

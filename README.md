@@ -190,6 +190,8 @@ Open the verification message and click its link. Review the signup details, cho
 
 For production, configure the API SMTP settings with AWS SES SMTP credentials through the deployment secrets manager. Use the SES endpoint for the chosen AWS Region, port 587 with STARTTLS, and a verified sender address. Never put production SMTP credentials in `.env.example` or commit them.
 
+The API validates critical environment settings at startup. `JWT_SECRET` is required in every environment; production requires a non-placeholder value of at least 32 characters plus `DATABASE_URL`, `REDIS_URL`, `WEB_BASE_URL`, and `FRONTEND_ORIGINS`. Generate a random JWT secret and keep it with the other production values in the deployment secrets/configuration service. The sample local JWT secret must never be used in production.
+
 Start the API with the local infrastructure:
 
 ```bash
@@ -222,6 +224,8 @@ Expected response:
   "service": "mutabik-api"
 }
 ```
+
+`GET /api/health` is a liveness check. `GET /api/health/ready` additionally runs a PostgreSQL query and returns HTTP 503 when the database is unavailable. Health routes bypass API rate limiting so they can still report status during a Redis outage. The readiness route does not yet check Redis; do not use it as the production load balancer health check until that dependency is covered.
 
 Register endpoint:
 

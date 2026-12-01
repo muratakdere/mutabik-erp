@@ -14,6 +14,7 @@ import { CustomerReturnsModule } from './returns/customer-returns.module';
 import { PrismaModule } from './common/database/prisma.module';
 import { PrismaService } from './common/database/prisma.service';
 import { createRateLimitTracker } from './common/rate-limit-tracker';
+import { validateEnvironment } from './common/config/validate-env';
 import { HealthModule } from './health/health.module';
 import { GoodsReceiptsModule } from './goods-receipts/goods-receipts.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -32,6 +33,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
     ConfigModule.forRoot({
       envFilePath: ['.env', '../../.env'],
       isGlobal: true,
+      validate: validateEnvironment,
     }),
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule, PrismaModule, AuthModule],
