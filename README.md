@@ -52,6 +52,8 @@ Planned stack:
 
 Mutabik starts as a modular monolith.
 
+The current one-server CV demo deployment plan is in [docs/DEPLOYMENT_TOPOLOGY.md](docs/DEPLOYMENT_TOPOLOGY.md). Its separate [production Compose file](compose.production.yaml) keeps the existing local development setup independent.
+
 This means:
 
 - One backend application
