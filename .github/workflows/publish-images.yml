@@ -1,0 +1,47 @@
+name: Publish container images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Build and publish matching images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Sign in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build images from the selected commit
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          source="https://github.com/${GITHUB_REPOSITORY}"
+          docker build --target runner --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-api:$GITHUB_SHA" -f apps/api/Dockerfile .
+          docker build --target migrator --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-api-migrator:$GITHUB_SHA" -f apps/api/Dockerfile .
+          docker build --target runner --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-web:$GITHUB_SHA" -f apps/web/Dockerfile .
+
+      - name: Publish all three images
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          docker push "ghcr.io/$owner/mutabik-api:$GITHUB_SHA"
+          docker push "ghcr.io/$owner/mutabik-api-migrator:$GITHUB_SHA"
+          docker push "ghcr.io/$owner/mutabik-web:$GITHUB_SHA"
+
+      - name: Show image names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo '### Published images'
+            echo "- ghcr.io/$owner/mutabik-api:$GITHUB_SHA"
+            echo "- ghcr.io/$owner/mutabik-api-migrator:$GITHUB_SHA"
+            echo "- ghcr.io/$owner/mutabik-web:$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
