@@ -12,4 +12,10 @@ Web, `apps/web/Dockerfile` ile production modunda derlendi; Docker ağı üzerin
 | Redis | 13 MiB |
 | Toplam | Yaklaşık 230 MiB |
 
-Bu sayılar tek anlık ölçümdür; gerçek tepe RAM'i, Linux işletim sistemi ve Docker yükünü kapsamaz. Oturum açma, sipariş, rapor ve eşzamanlı kullanıcı akışları da henüz ölçülmedi. Bu nedenle 2 GB sunucu uygunluğu kesinleşmedi. Bir sonraki kontrol, uygulamanın tüm konteynerleriyle 2 GB sınırında gerçek iş akışlarını çalıştırıp tepe RAM'i ve OOM hatalarını izlemektir.
+Bu ilk sayılar tek anlık ölçümdür; gerçek tepe RAM'i, Linux işletim sistemi ve Docker yükünü kapsamaz. Bu nedenle 2 GB sunucu uygunluğu kesinleşmedi.
+
+## Ek okuma yükü (2 Aralık 2026)
+
+Demo hesabıyla API'ye giriş yapıldı; ürün listesi, stok değeri raporu, düşük stok raporu ve dashboard özeti başarılı döndü. Bu uçlara toplam 50 eşzamanlı GET isteği gönderildi; 50'si de başarılıydı. Örnekleme sırasında gözlenen en yüksek RAM: web 75 MiB, API 89 MiB, PostgreSQL 58 MiB, Redis 12 MiB (yaklaşık 234 MiB toplam). Web konteyneri bu ikinci yükün hedefi değildi. Örnekleme aralığı kısa tepe değerleri kaçırmış olabilir.
+
+Bu sonuç düşük trafikli bir demo için 2 GB'ı makul bir aday yapar; işletim sistemi payı, gerçek sipariş işlemleri, veri büyümesi ve uzun süreli yük testi tamamlanmadan kesin kapasite garantisi vermez. Bir sonraki kontrol, uygulamanın tüm konteynerleriyle 2 GB sınırında sipariş ve rapor akışlarını çalıştırıp tepe RAM'i ve OOM hatalarını izlemektir.
