@@ -22,6 +22,8 @@ Docker Compose servis adlarını aynı ağda DNS adı gibi çözer. Konteynerin 
 
 Gerçek sunucuda sertifika alabilmesi için Cloudflare'daki `mutabik.site` A kaydı sunucunun IP adresini göstermeli, sunucu güvenlik duvarında 80 ve 443 açık olmalı ve Cloudflare SSL/TLS modu **Full (strict)** olmalıdır. Şu an alan adının A kaydı park sayfasına işaret ediyor; sunucu oluşturulmadan DNS kaydını değiştirmiyoruz. Sertifika alınmasını ve HTTPS akışını ancak gerçek sunucuda doğrulayabiliriz.
 
+GitHub Actions ana dala gönderilen değişikliklerde önce uygulama ve PostgreSQL entegrasyon testlerini çalıştırır. Bu işler başarılı olursa web, API ve migrator Docker imajlarını da derleyerek Dockerfile'ların çalıştığını kontrol eder. Bu kontrol imajları registry'ye yüklemez; yayınlama ve sunucuda migration sırası ayrı adımlardır.
+
 Production değişkenleri `deploy/production.env.example` temel alınarak Git'e girmeyen `.env.production` dosyasında tutulur. Gerçek dağıtımda imajlar CI tarafından oluşturulup sunucuya çekilecek; 2 GB sunucuda Next.js derlemesi yapılmayacak. PostgreSQL parolası bağlantı URL'sine yerleştirildiği için URL güvenli rastgele karakterlerden oluşmalıdır. Migration ve yedekleme adımları ayrıca doğrulanmadan bu Compose dosyası yayına hazır kabul edilmez.
 
 Sunucuda yapılandırmayı kontrol etmek için `.env.production` hazırlandıktan sonra `docker compose --env-file .env.production -f compose.production.yaml config --quiet` çalıştırılır. Bu komut konteyner başlatmaz. `config` komutunu `--quiet` olmadan kullanmak parolaları terminale yazdırabilir.

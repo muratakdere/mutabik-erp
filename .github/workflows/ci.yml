@@ -98,3 +98,21 @@ jobs:
 
       - name: Test API against PostgreSQL
         run: npm exec -w @mutabik/api -- jest --runInBand --testPathPatterns=integration.spec.ts
+
+  container-images:
+    name: Build production container images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, postgres-integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build API runtime image
+        run: docker build --target runner -t mutabik-api:ci -f apps/api/Dockerfile .
+
+      - name: Build database migrator image
+        run: docker build --target migrator -t mutabik-api-migrator:ci -f apps/api/Dockerfile .
+
+      - name: Build web runtime image
+        run: docker build --target runner -t mutabik-web:ci -f apps/web/Dockerfile .
