@@ -18,4 +18,10 @@ Bu ilk sayılar tek anlık ölçümdür; gerçek tepe RAM'i, Linux işletim sist
 
 Demo hesabıyla API'ye giriş yapıldı; ürün listesi, stok değeri raporu, düşük stok raporu ve dashboard özeti başarılı döndü. Bu uçlara toplam 50 eşzamanlı GET isteği gönderildi; 50'si de başarılıydı. Örnekleme sırasında gözlenen en yüksek RAM: web 75 MiB, API 89 MiB, PostgreSQL 58 MiB, Redis 12 MiB (yaklaşık 234 MiB toplam). Web konteyneri bu ikinci yükün hedefi değildi. Örnekleme aralığı kısa tepe değerleri kaçırmış olabilir.
 
-Bu sonuç düşük trafikli bir demo için 2 GB'ı makul bir aday yapar; işletim sistemi payı, gerçek sipariş işlemleri, veri büyümesi ve uzun süreli yük testi tamamlanmadan kesin kapasite garantisi vermez. Bir sonraki kontrol, uygulamanın tüm konteynerleriyle 2 GB sınırında sipariş ve rapor akışlarını çalıştırıp tepe RAM'i ve OOM hatalarını izlemektir.
+Bu sonuç düşük trafikli bir demo için 2 GB'ı makul bir aday yapar; işletim sistemi payı, gerçek sipariş işlemleri ve veri büyümesi ölçülmeden kesin kapasite garantisi vermez. Yayına çıkarken sunucunun RAM ve OOM durumunu izlemek gerekir.
+
+## Production web imajı (2 Aralık 2026)
+
+Next.js `standalone` çıktısına geçildi. Yerel web imajı yaklaşık 1176 MiB'den 317 MiB'ye indi. İmajda `.env.local` yok ve uygulama root olmayan kullanıcıyla çalışıyor.
+
+512 MiB RAM sınırındaki yeni web konteynerinde ana sayfa, giriş, kayıt ve BFF sağlık yolu 200 döndü; 60 eşzamanlı açık sayfa/sağlık isteği başarılıydı. Docker'ın isteklerden sonra gösterdiği web RAM'i yaklaşık 52 MiB idi ve OOM oluşmadı. Demo hesabıyla BFF giriş (200), oturum okuma (200), çıkış (200) ve çıkış sonrası eski oturumun reddi (401) doğrulandı. Bu ölçümler CV demosu için güven veriyor; sürekli kullanıcı yükünü temsil etmiyor.

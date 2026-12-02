@@ -176,6 +176,8 @@ docker build --target migrator -t mutabik-api-migrator -f apps/api/Dockerfile .
 
 In the deployment pipeline, run that image once with `DATABASE_URL` supplied by the deployment secret store and network access to PostgreSQL. Its default command is `prisma migrate deploy`; wait for a successful exit before updating API containers. Never run migrations or the demo seed from every API startup. Review migration compatibility and database backups before applying schema changes to production.
 
+Build the production web image from the repository root with `docker build -t mutabik-web -f apps/web/Dockerfile .`. Next.js standalone output keeps the runtime image small; production configuration, including `API_INTERNAL_URL`, `REDIS_URL`, `BFF_ALLOWED_ORIGINS`, and `SESSION_ENCRYPTION_KEY`, must be supplied when the container starts. Local `.env` files are excluded from the Docker build context.
+
 Create a local environment file:
 
 ```bash

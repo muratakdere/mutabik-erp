@@ -16,16 +16,15 @@ FROM node:24-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV PORT=3001
+ENV HOSTNAME=0.0.0.0
 
-COPY package.json package-lock.json ./
-COPY apps/web/package.json apps/web/package.json
+COPY --chown=node:node --from=build /app/apps/web/.next/standalone ./
+COPY --chown=node:node --from=build /app/apps/web/public apps/web/public
+COPY --chown=node:node --from=build /app/apps/web/.next/static apps/web/.next/static
 
-RUN npm ci --omit=dev
-
-COPY --from=build /app/apps/web/.next apps/web/.next
-COPY --from=build /app/apps/web/public apps/web/public
-COPY --from=build /app/apps/web/next.config.ts apps/web/next.config.ts
+USER node
 
 EXPOSE 3001
 
-CMD ["npm", "run", "start", "-w", "web", "--", "-p", "3001"]
+CMD ["node", "apps/web/server.js"]
