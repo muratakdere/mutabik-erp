@@ -503,3 +503,4 @@ Implemented so far:
 Next planned step:
 
 - Run the [V1 acceptance checklist](docs/V1_ACCEPTANCE_CHECKLIST.md), record browser results, and resolve any findings before production preparation.
+- Review the initial [local capacity check](docs/CAPACITY_CHECK.md) before selecting a small production server.

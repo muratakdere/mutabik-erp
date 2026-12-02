@@ -3,8 +3,11 @@ node_modules
 apps/*/node_modules
 dist
 apps/*/dist
+apps/*/.next
 coverage
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
 npm-debug.log*
