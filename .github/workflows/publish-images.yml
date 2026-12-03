@@ -25,9 +25,10 @@ jobs:
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           source="https://github.com/${GITHUB_REPOSITORY}"
-          docker build --target runner --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-api:$GITHUB_SHA" -f apps/api/Dockerfile .
-          docker build --target migrator --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-api-migrator:$GITHUB_SHA" -f apps/api/Dockerfile .
-          docker build --target runner --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-web:$GITHUB_SHA" -f apps/web/Dockerfile .
+          # Load single-platform images without attestations before pushing to GHCR.
+          docker buildx build --platform linux/amd64 --provenance=false --load --target runner --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-api:$GITHUB_SHA" -f apps/api/Dockerfile .
+          docker buildx build --platform linux/amd64 --provenance=false --load --target migrator --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-api-migrator:$GITHUB_SHA" -f apps/api/Dockerfile .
+          docker buildx build --platform linux/amd64 --provenance=false --load --target runner --label "org.opencontainers.image.source=$source" -t "ghcr.io/$owner/mutabik-web:$GITHUB_SHA" -f apps/web/Dockerfile .
 
       - name: Publish all three images
         run: |
