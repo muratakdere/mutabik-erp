@@ -2,6 +2,7 @@
 dist/
 dist-seed/
 coverage/
+backups/
 .env
 .env.*
 !.env.example

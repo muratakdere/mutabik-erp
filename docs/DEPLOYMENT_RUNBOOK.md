@@ -37,3 +37,23 @@ docker compose --env-file .env.production -f compose.production.yaml ps
 Yedek dosyasının oluştuğunu ve `pg_dump` komutunun başarılı bittiğini migration'dan önce kontrol et. Sunucudaki tek kopya yeterli değildir; yedeği sunucu dışında saklama ve ayrı veritabanında geri yükleme denemesi, gerçek yayın kontrolünün parçasıdır. Migration hatasında yeni uygulamayı başlatma; hata ve geri yükleme planını değerlendir. `docker compose down -v` veri hacimlerini siler ve bu akışta kullanılmaz.
 
 Yayın sonrası `https://mutabik.site/api/bff/health` adresi, giriş ve temel bir iş akışı tarayıcıdan kontrol edilir. DNS kaydı sunucuya yönlenmeden ve Caddy sertifika almadan bu kontrol yapılamaz.
+
+## Günlük veritabanı yedeği
+
+`deploy/backup-production.sh`, çalışan PostgreSQL konteynerinden `pg_dump` ile özel biçimli bir yedek alır. Dosyayı yalnızca başarılı ve boş olmayan bir dökümden sonra `backups/` altında son adına taşır. Bu dizin EC2'nin mevcut EBS diskindedir; ayrı bir AWS yedekleme hizmeti kullanmaz. Betik aynı anda iki kez çalışırsa ikinci çalıştırma yeni yedek oluşturmaz.
+
+Sunucuda, depo kökünden önce elle deneyin:
+
+```bash
+bash deploy/backup-production.sh
+ls -lh backups/mutabik-*.dump | tail -n 3
+df -h /
+```
+
+Komut başarılıysa Ubuntu kullanıcısının crontab dosyasına şu tek satırı ekleyin (`crontab -e`); saat UTC'dir:
+
+```cron
+17 2 * * * /bin/bash /home/ubuntu/mutabik/deploy/backup-production.sh >> /home/ubuntu/mutabik/backups/backup.log 2>&1
+```
+
+Zamanlayıcıyı `crontab -l` ile doğrulayın. Yedek hatalarını `tail -n 20 backups/backup.log` ile inceleyin. Betik eski yedekleri otomatik silmez; `df -h /` ve `du -sh backups` ile disk doluluğunu düzenli kontrol edin. Aynı diskteki yedek, disk silinirse kaybolur; güncel bir kopyayı sunucu dışında saklayın ve ara sıra ayrı bir veritabanına geri yükleyerek doğrulayın. Bu yedek yalnızca PostgreSQL verisini kapsar; `.env.production` ve SSH anahtarı ayrıca güvenli şekilde saklanmalıdır.
