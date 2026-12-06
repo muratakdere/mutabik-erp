@@ -1,3 +1,7 @@
 mutabik.site {
 	reverse_proxy web:3001
 }
+
+www.mutabik.site {
+	redir https://mutabik.site{uri} permanent
+}

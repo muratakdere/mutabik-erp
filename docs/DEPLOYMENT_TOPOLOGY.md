@@ -1,6 +1,6 @@
 # Tek sunuculuk yayın bağlantı planı
 
-CV demosu için ilk hedef tek küçük sunucuda Next.js BFF, NestJS API, PostgreSQL ve Redis çalıştırmaktır. Dışarıya açılan uygulama adresi `https://mutabik.site` olacaktır. Cloudflare DNS kaydını daha sonra sunucuya yönlendireceğiz.
+CV demosu tek küçük sunucuda Next.js BFF, NestJS API, PostgreSQL ve Redis çalıştırır. Dışarıya açılan uygulama adresi `https://mutabik.site` olur; `https://www.mutabik.site` ana adrese yönlenir.
 
 ```text
 Tarayıcı → HTTPS (Caddy:443) → web:3001
@@ -20,10 +20,10 @@ Tarayıcı → HTTPS (Caddy:443) → web:3001
 
 Docker Compose servis adlarını aynı ağda DNS adı gibi çözer. Konteynerin içindeki `localhost` kendisini gösterdiği için web'in API adresi `localhost:3000` olamaz. Dışarıya yalnızca Caddy'nin 80 ve 443 portları yayımlanır; web, API, PostgreSQL ve Redis portları yayımlanmaz. Caddy sertifika verisini `caddy_data` hacminde saklar, böylece yeniden başlatıldığında sertifikayı kaybetmez.
 
-Gerçek sunucuda sertifika alabilmesi için Cloudflare'daki `mutabik.site` A kaydı sunucunun IP adresini göstermeli, sunucu güvenlik duvarında 80 ve 443 açık olmalı ve Cloudflare SSL/TLS modu **Full (strict)** olmalıdır. Şu an alan adının A kaydı park sayfasına işaret ediyor; sunucu oluşturulmadan DNS kaydını değiştirmiyoruz. Sertifika alınmasını ve HTTPS akışını ancak gerçek sunucuda doğrulayabiliriz.
+Gerçek sunucuda sertifika alabilmesi için Cloudflare'daki `mutabik.site` ve `www` A kayıtları sunucunun Esnek IP adresini göstermeli, sunucu güvenlik duvarında 80 ve 443 açık olmalı ve Cloudflare SSL/TLS modu **Full (strict)** olmalıdır. Caddy her iki ad için sertifika alır ve `www` adresini ana adrese yönlendirir. İki adresin de HTTPS üzerinden çalıştığı canlı sunucuda doğrulanmıştır.
 
-GitHub Actions ana dala gönderilen değişikliklerde önce uygulama ve PostgreSQL entegrasyon testlerini çalıştırır. Bu işler başarılı olursa web, API ve migrator Docker imajlarını da derleyerek Dockerfile'ların çalıştığını kontrol eder. Bu kontrol imajları registry'ye yüklemez. CI yeşil olduktan sonra `Publish container images` iş akışı `main` dalında elle başlatılabilir. Bu akış üç imajı aynı Git commit SHA etiketiyle GHCR'ye yükler; sunucuda dağıtım yapmaz. Özel GHCR paketlerini ileride sunucuda indirmek için salt okuma yetkili kimlik doğrulaması gerekecek.
+GitHub Actions ana dala gönderilen değişikliklerde önce uygulama ve PostgreSQL entegrasyon testlerini çalıştırır. Bu işler başarılı olursa web, API ve migrator Docker imajlarını da derleyerek Dockerfile'ların çalıştığını kontrol eder. Bu kontrol imajları registry'ye yüklemez. CI yeşil olduktan sonra `Publish container images` iş akışı `main` dalında elle başlatılabilir. Bu akış üç imajı aynı Git commit SHA etiketiyle GHCR'ye yükler; sunucuda dağıtım yapmaz. Özel GHCR paketleri sunucuda `read:packages` yetkisiyle indirilir.
 
-Production değişkenleri `deploy/production.env.example` temel alınarak Git'e girmeyen `.env.production` dosyasında tutulur. Gerçek dağıtımda imajlar CI tarafından oluşturulup sunucuya çekilecek; 2 GB sunucuda Next.js derlemesi yapılmayacak. PostgreSQL parolası bağlantı URL'sine yerleştirildiği için URL güvenli rastgele karakterlerden oluşmalıdır. Migration ve yedekleme adımları ayrıca doğrulanmadan bu Compose dosyası yayına hazır kabul edilmez.
+Production değişkenleri `deploy/production.env.example` temel alınarak Git'e girmeyen `.env.production` dosyasında tutulur. İmajlar CI tarafından oluşturulup sunucuya çekilir; 2 GB sunucuda Next.js derlemesi yapılmaz. PostgreSQL parolası bağlantı URL'sine yerleştirildiği için URL güvenli rastgele karakterlerden oluşmalıdır. Migration, yedek alma ve ayrı bir veritabanına geri yükleme adımları canlı sunucuda doğrulanmıştır.
 
 Sunucuda yapılandırmayı kontrol etmek için `.env.production` hazırlandıktan sonra `docker compose --env-file .env.production -f compose.production.yaml config --quiet` çalıştırılır. Bu komut konteyner başlatmaz. `config` komutunu `--quiet` olmadan kullanmak parolaları terminale yazdırabilir.

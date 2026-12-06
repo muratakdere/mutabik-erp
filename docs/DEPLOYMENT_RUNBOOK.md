@@ -1,6 +1,6 @@
 # Tek sunucuda yayın sırası
 
-Bu rehber, `compose.production.yaml` ile çalışan tek sunuculuk CV demosu içindir. Komutlar sunucuda, depo kökünde ve Linux kabuğunda çalıştırılır. `.env.production` gerçek değerlerle doldurulmuş, Git dışında tutulmuş ve imajlar sunucuda erişilebilir olmalıdır. İmajların registry'ye yüklenmesi henüz kurulmadı.
+Bu rehber, `compose.production.yaml` ile çalışan tek sunuculuk CV demosu içindir. Komutlar sunucuda, depo kökünde ve Linux kabuğunda çalıştırılır. `.env.production` gerçek değerlerle doldurulmuş, Git dışında tutulmuş ve imajlar sunucuda erişilebilir olmalıdır. API, web ve migrator imajları `Publish container images` GitHub Actions akışıyla aynı commit etiketiyle GHCR'ye yüklenir; sunucuda indirmek için `read:packages` yetkili erişim gerekir.
 
 ## İlk kurulum
 
