@@ -2,7 +2,11 @@
 
 Mutabik is a multi-tenant, cloud-based business management platform for small and medium-sized businesses.
 
-The project is focused on building a production-oriented ERP core with real backend concerns such as tenant isolation, permission-based authorization, inventory consistency, database transactions, automated tests, Docker-based local development, CI/CD, and AWS deployment.
+The project is focused on building a production-oriented ERP core with real backend concerns such as tenant isolation, permission-based authorization, inventory consistency, database transactions, automated tests, Docker-based local development, continuous integration, container image publishing, and AWS deployment.
+
+**Live site:** [mutabik.site](https://mutabik.site)
+
+The CV demo runs on one AWS EC2 instance with Docker Compose. Caddy serves HTTPS and routes requests to the Next.js web app; the NestJS API, PostgreSQL, and Redis run on the same instance behind the web edge. Cloudflare manages DNS and proxies public traffic. PostgreSQL is backed up daily, and a restore into a separate database has been verified. GitHub Actions runs CI on pushes to `main`; image publishing and deployment to EC2 are currently manual steps.
 
 ## Product Scope
 
@@ -40,13 +44,13 @@ These may be reconsidered only after the V1 production core is stable.
 
 ## Tech Stack
 
-Planned stack:
+Current stack:
 
 - Frontend: Next.js, TypeScript, Tailwind CSS, shadcn/ui
 - Backend: Node.js, TypeScript, NestJS, Prisma, REST API, Swagger / OpenAPI
-- Data: PostgreSQL, Redis when needed
-- Infrastructure: Docker, Docker Compose, GitHub Actions
-- Production target: AWS ECS/Fargate, RDS PostgreSQL, CloudWatch, Route 53, HTTPS/TLS
+- Data: PostgreSQL, Redis
+- Infrastructure: Docker, Docker Compose, Caddy, GitHub Actions
+- CV demo hosting: AWS EC2 with an EBS volume, Cloudflare DNS and proxy, HTTPS/TLS
 
 ## Architecture
 
@@ -77,6 +81,8 @@ Tenant isolation is a security requirement. Cross-organization access must be tr
 ```text
 apps/
   api/      NestJS backend API
+  web/      Next.js frontend and BFF
+deploy/     Production Caddy config and backup script
 docs/       Planning and architecture documents
 ```
 
