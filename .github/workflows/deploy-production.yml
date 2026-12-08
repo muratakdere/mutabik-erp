@@ -1,0 +1,87 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy selected main commit to EC2
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: mutabik-production-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      EC2_INSTANCE_ID: i-022ce04e885ec6795
+      AWS_REGION: eu-north-1
+    steps:
+      - name: Check out selected main commit
+        uses: actions/checkout@v7
+
+      - name: Require successful CI for this commit
+        env:
+          GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          release_sha=$(git rev-parse HEAD)
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]]
+          response=$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GITHUB_API_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$release_sha&event=push&per_page=100")
+          jq -e --arg sha "$release_sha" \
+            '[.workflow_runs[] | select(.head_sha == $sha and .event == "push" and .conclusion == "success")] | length > 0' \
+            <<< "$response"
+          latest_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$release_sha" != "$latest_sha" ]]; then
+            echo "Selected commit is no longer the latest main commit: $release_sha" >&2
+            exit 1
+          fi
+          echo "RELEASE_SHA=$release_sha" >> "$GITHUB_ENV"
+
+      - name: Configure short-lived AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_CD_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run the release on EC2 through Systems Manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          command_id=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Mutabik release $RELEASE_SHA" \
+            --parameters "{\"commands\":[\"sudo -u ubuntu bash /home/ubuntu/mutabik/deploy/release-production.sh $RELEASE_SHA\"]}" \
+            --query 'Command.CommandId' --output text)
+          echo "SSM command ID: $command_id"
+          for attempt in {1..120}; do
+            state=$(aws ssm get-command-invocation \
+              --command-id "$command_id" --instance-id "$EC2_INSTANCE_ID" \
+              --query Status --output text 2>/dev/null) || { sleep 5; continue; }
+            case "$state" in
+              Success)
+                aws ssm get-command-invocation --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query StandardOutputContent --output text
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                aws ssm get-command-invocation --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query '[StatusDetails,StandardOutputContent,StandardErrorContent]' --output text
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          echo 'Release command exceeded the ten-minute wait; inspect it in AWS Systems Manager.' >&2
+          exit 1
