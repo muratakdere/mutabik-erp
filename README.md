@@ -8,6 +8,8 @@ The project is focused on building a production-oriented ERP core with real back
 
 The CV demo runs on one AWS EC2 instance with Docker Compose. Caddy serves HTTPS and routes requests to the Next.js web app; the NestJS API, PostgreSQL, and Redis run on the same instance behind the web edge. Cloudflare manages DNS and proxies public traffic. PostgreSQL is backed up daily, and a restore into a separate database has been verified. GitHub Actions runs CI on pushes to `main`; image publishing and deployment to EC2 are currently manual steps.
 
+A [controlled CD workflow](docs/CONTROLLED_CD_SETUP.md) is prepared but disabled until the production approval environment and AWS Systems Manager access are configured. Its repository switch is `CD_ENABLED`.
+
 ## Product Scope
 
 Mutabik V1 focuses on operational workflows around:
